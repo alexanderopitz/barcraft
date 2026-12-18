@@ -83,3 +83,11 @@ For every release:
    (same number as Version), write what's new in the description,
    attach both files, "Publish release".
 Pre-releases and drafts are ignored by the update check.
+
+LICENSE
+Barcraft is free software: you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+It is distributed WITHOUT ANY WARRANTY. See the file LICENSE for
+the full text of the GNU General Public License v3.
