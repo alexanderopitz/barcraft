@@ -1,0 +1,191 @@
+// =========================================================================================
+//  BARCRAFT – commented default configuration
+// =========================================================================================
+//  On first start this file is copied to "barcraft.json".
+//  Everything is easier in the settings window (right-click the bar
+//  -> "Settings..."). If you prefer editing here: just save, the running
+//  bar reloads barcraft.json automatically.
+//
+//  Comments (// ...) are allowed. When the settings window saves, it
+//  rewrites barcraft.json without comments – this file stays as a
+//  reference.
+//  Missing entries automatically get their default value.
+// =========================================================================================
+{
+  // ---------------- Placement and behavior ----------------
+
+  // "Supplement" = the Windows taskbar stays visible.
+  // "Replace"    = the Windows taskbar is hidden (it comes back on exit;
+  //                emergency: "Barcraft.exe /restore").
+  "Mode": "Supplement",
+
+  // "Primary", "All" or "Monitor 1", "Monitor 2", ...
+  "Monitor": "Primary",
+
+  // "Top" or "Bottom"
+  "Position": "Top",
+
+  // "Never"  = always visible
+  // "Always" = appears only when the mouse reaches the screen edge
+  // "Smart"  = hides when the active window covers the bar
+  "AutoHide": "Never",
+
+  // Hide for full-screen apps (games, videos)
+  "HideOnFullscreen": true,
+
+  // Reserve space: maximized windows leave the bar uncovered
+  // (only applies with "AutoHide": "Never")
+  "ReserveSpace": true,
+
+  // Start with Windows (entry under HKCU\...\Run)
+  "Autostart": false,
+
+  // Look for a new version on GitHub (shortly after start, then every 6 hours).
+  // Nothing is installed without asking. Manual check: bar menu -> "Check for updates…"
+  "CheckForUpdates": true,
+
+  // ---------------- Appearance ----------------
+
+  // Style preset: "Bar", "Dock", "Glass", "Minimal" or "Custom".
+  // In the settings window a preset sets the values below in one go;
+  // afterwards every value can be changed on its own (style becomes "Custom").
+  "Style": "Bar",
+
+  // Height in pixels at 100 % Windows scaling (20–120)
+  "Height": 44,
+
+  // true  = fixed width (see "WidthPercent"), false = as wide as the content (Dock)
+  "FullWidth": true,
+
+  // Maximum width in percent of the screen (10–100), centered
+  "WidthPercent": 100,
+
+  // Space between modules and inside buttons in pixels (0–40).
+  // Small = compact, large = airy. Presets: Bar 10, Dock 12, Glass 10, Minimal 6.
+  "Spacing": 10,
+
+  // Corner radius in pixels (0–40)
+  "CornerRadius": 0,
+
+  // Distance from the screen edge in pixels (0–60), e.g. 6 for a floating dock
+  "EdgeMargin": 0,
+
+  // Background opacity in percent (0–100); text and icons stay fully visible
+  "Opacity": 96,
+
+  // Blur behind the bar (glass effect)
+  "Blur": false,
+
+  // Border width in pixels (0–4)
+  "BorderWidth": 0,
+
+  // Color scheme: "Dark", "Light", "Nord", "Midnight", "Forest",
+  // "Sunset", "Windows accent" or "Custom".
+  // The colors below apply; picking a scheme in the settings window overwrites them.
+  "ColorScheme": "Dark",
+  "BackgroundHex": "#1E1E2E",
+  "TextHex": "#CDD6F4",
+  "AccentHex": "#89B4FA",   // active window, bars, graphs
+  "HoverHex": "#313244",    // mouse over an element
+  "BorderHex": "#45475A",
+
+  // Font: any installed font; size in points (6–30)
+  "FontName": "Segoe UI",
+  "FontSize": 9,
+
+  // ---------------- Windows and programs ----------------
+
+  // Group windows of one program: "Never", "Always" or "WhenFull"
+  // (only when space runs out)
+  "Grouping": "WhenFull",
+
+  // Show window titles next to the icon.
+  // false = open programs are shown as icons only (like the Windows 11 taskbar)
+  "ShowWindowTitles": true,
+
+  // Maximum width of a window button in pixels (40–600)
+  "WindowButtonWidth": 180,
+
+  // With several bars, each one shows only the windows on its own screen
+  "OnlyWindowsOfThisMonitor": false,
+
+  // Show names next to pinned programs
+  "ShowPinnedNames": false,
+
+  // Clicking a pinned program that is already running brings its window
+  // (middle click always starts a new instance)
+  "PinnedActivatesRunning": true,
+
+  // Optional text next to the start icon, e.g. "Start"
+  "StartText": "",
+
+  // ---------------- System monitors ----------------
+
+  // How CPU, GPU, RAM ... are shown: "Text", "Bar" or "Graph" (history)
+  "Display": "Bar",
+
+  // Update interval in milliseconds (250–10000)
+  "Interval": 1000,
+
+  // Network in bit/s instead of byte/s
+  "NetworkInBits": false,
+
+  // ---------------- Media ----------------
+  // Uses the Windows media session: Spotify, YouTube Music in the browser, VLC ...
+
+  "MediaCover": true,         // show album cover
+  "MediaWidth": 200,          // maximum width for title/artist (60–600)
+  "MediaHideWhenIdle": true,  // module disappears when nothing is playing
+
+  // ---------------- Clock ----------------
+  // .NET date format; "|" separates two lines.
+  // Examples: "HH:mm"   "HH:mm:ss|ddd dd.MM."   "ddd dd.MM. HH:mm"
+  "ClockFormat": "HH:mm|dd.MM.yyyy",
+
+  // ---------------- Modules ----------------
+  // Order = order on the bar. "Enabled": false hides a module.
+  // Possible ids: start, pinned, windows, media, cpu, gpu, gpumem, ram,
+  //   disk, net, battery, clock, desktop, spacer (flexible space),
+  //   sep (separator). spacer and sep may appear several times.
+  "Modules": [
+    { "Id": "start",   "Enabled": true },  // start button (right-click = bar menu)
+    { "Id": "pinned",  "Enabled": true },  // pinned programs, groups, folders
+    { "Id": "sep",     "Enabled": true },  // separator
+    { "Id": "windows", "Enabled": true },  // open windows
+    { "Id": "media",   "Enabled": true },  // media control
+    { "Id": "sep",     "Enabled": true },
+    { "Id": "cpu",     "Enabled": true },
+    { "Id": "gpu",     "Enabled": true },
+    { "Id": "gpumem",  "Enabled": true },  // GPU memory (VRAM)
+    { "Id": "ram",     "Enabled": true },
+    { "Id": "disk",    "Enabled": true },  // disk read / write
+    { "Id": "net",     "Enabled": true },  // network in / out
+    { "Id": "sep",     "Enabled": true },
+    { "Id": "battery", "Enabled": true },  // battery (only on devices with one)
+    { "Id": "clock",   "Enabled": true },
+    { "Id": "desktop", "Enabled": true }   // show desktop
+  ],
+
+  // ---------------- Pinned ----------------
+  // Type "Program": Path = program, shortcut, file, command or web address
+  // Type "Group":   your own folder; its entries are in "Items"
+  // Type "Folder":  a real folder, clicking it shows its contents as a menu
+  // Environment variables like %USERPROFILE% are allowed.
+  // "Icon" (optional): .ico, .exe, .dll or image file.
+  // Tip: just drag files/folders from Explorer onto the bar.
+  "Pinned": [
+    { "Name": "Explorer",   "Type": "Program", "Path": "explorer.exe", "Arguments": "", "Icon": "", "Items": [] },
+    { "Name": "Notepad",    "Type": "Program", "Path": "notepad.exe",  "Arguments": "", "Icon": "", "Items": [] },
+    { "Name": "Calculator", "Type": "Program", "Path": "calc.exe",     "Arguments": "", "Icon": "", "Items": [] },
+    {
+      "Name": "Tools", "Type": "Group", "Path": "", "Arguments": "", "Icon": "",
+      "Items": [
+        { "Name": "Command Prompt", "Type": "Program", "Path": "cmd.exe",      "Arguments": "", "Icon": "", "Items": [] },
+        { "Name": "Task Manager",   "Type": "Program", "Path": "taskmgr.exe",  "Arguments": "", "Icon": "", "Items": [] },
+        { "Name": "Control Panel",  "Type": "Program", "Path": "control.exe",  "Arguments": "", "Icon": "", "Items": [] },
+        { "Name": "Settings",       "Type": "Program", "Path": "ms-settings:", "Arguments": "", "Icon": "", "Items": [] }
+      ]
+    },
+    { "Name": "Downloads", "Type": "Folder", "Path": "%USERPROFILE%\\Downloads", "Arguments": "", "Icon": "", "Items": [] }
+  ]
+}

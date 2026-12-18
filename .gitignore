@@ -1,0 +1,13 @@
+# Build output (made by build.bat / release.bat)
+*.exe
+*.exe.new
+*.exe.old
+release/
+smtc.rsp
+build_media_log.txt
+
+# Personal settings and state (made when Barcraft runs)
+barcraft.json
+barcraft.state
+taskbar.json
+taskbar.state
