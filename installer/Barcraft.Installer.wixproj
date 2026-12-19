@@ -1,0 +1,21 @@
+<Project Sdk="WixToolset.Sdk/6.0.2">
+  <!--
+    Builds Barcraft-<version>-x64.msi from the published app.
+    Normally run through build.ps1, which publishes the app first and passes PublishDir.
+  -->
+  <PropertyGroup>
+    <OutputName>Barcraft-$(BarcraftVersion)-x64</OutputName>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <PublishDir Condition="'$(PublishDir)' == ''">$(BarcraftBuildRoot)\publish\win-x64</PublishDir>
+    <BarcraftIconPath>$(BarcraftBuildRoot)\artifacts\generated\Barcraft.ico</BarcraftIconPath>
+    <DefineConstants>Version=$(BarcraftVersion);PublishDir=$(PublishDir);IconPath=$(BarcraftIconPath)</DefineConstants>
+    <!-- ICE03: some Microsoft runtime DLLs list several languages in their version info,
+         which the MSI language column cannot hold. It has no effect on installing. -->
+    <SuppressIces>ICE03</SuppressIces>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WixToolset.UI.wixext" Version="6.0.2" />
+    <PackageReference Include="WixToolset.Util.wixext" Version="6.0.2" />
+  </ItemGroup>
+</Project>

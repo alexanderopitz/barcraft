@@ -1,0 +1,219 @@
+using Barcraft.Core;
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Graphics;
+using Windows.Storage;
+using WinRT.Interop;
+
+namespace Barcraft.Bar;
+
+/// <summary>The bar: a borderless, always-on-top window docked to the edge of the primary monitor.</summary>
+public sealed partial class BarWindow : Window
+{
+    readonly App app;
+    readonly IntPtr hwnd;
+    readonly OverlappedPresenter presenter;
+    readonly ShellAppBar appBar;
+    readonly BackdropController backdrop;
+    readonly BarContext context;
+    readonly List<BarModule> modules = [];
+    string moduleLayout = "";
+    bool closed;
+
+    public IntPtr Handle => hwnd;
+
+    public BarWindow(App app)
+    {
+        this.app = app;
+        InitializeComponent();
+        hwnd = WindowNative.GetWindowHandle(this);
+        context = new BarContext { App = app, Window = this };
+
+        presenter = OverlappedPresenter.Create();
+        presenter.SetBorderAndTitleBar(false, false);
+        presenter.IsResizable = false;
+        presenter.IsMaximizable = false;
+        presenter.IsMinimizable = false;
+        presenter.IsAlwaysOnTop = true;
+        AppWindow.SetPresenter(presenter);
+        AppWindow.IsShownInSwitchers = false;
+        AppWindow.Title = "Barcraft";
+
+        // no taskbar button, no Alt+Tab entry
+        long ex = Native.GetWindowLongPtr(hwnd, Native.GWL_EXSTYLE);
+        Native.SetWindowLongPtr(hwnd, Native.GWL_EXSTYLE, (ex | Native.WS_EX_TOOLWINDOW) & ~Native.WS_EX_APPWINDOW);
+        // no Windows 11 window border
+        uint none = Native.DWMWA_COLOR_NONE;
+        Native.DwmSetWindowAttribute(hwnd, Native.DWMWA_BORDER_COLOR, ref none, sizeof(uint));
+
+        backdrop = new BackdropController(this);
+        appBar = new ShellAppBar(hwnd);
+        appBar.PositionChanged += () => DispatcherQueue.TryEnqueue(UpdatePosition);
+        appBar.DisplayChanged += () => DispatcherQueue.TryEnqueue(() => { IconLoader.ClearCache(); ApplySettings(); });
+        appBar.FullScreenChanged += fullScreen => DispatcherQueue.TryEnqueue(() => presenter.IsAlwaysOnTop = !fullScreen);
+
+        Root.ActualThemeChanged += (_, _) => ApplyBackdrop();
+        Closed += (_, _) => Shutdown();
+        app.Store.Changed += ApplySettings;
+
+        ApplySettings();
+    }
+
+    // ---------- settings ----------
+    void ApplySettings()
+    {
+        if (closed) return;
+        BarSettings s = app.Store.Current;
+        context.Scale = Native.GetDpiForWindow(hwnd) / 96.0;
+
+        Root.RequestedTheme = s.Theme switch
+        {
+            BarTheme.Light => ElementTheme.Light,
+            BarTheme.Dark => ElementTheme.Dark,
+            _ => ElementTheme.Default,
+        };
+        ApplyBackdrop();
+
+        bool floating = s.Style == BarStyle.Floating;
+        int corner = floating ? Native.DWMWCP_ROUND : Native.DWMWCP_DONOTROUND;
+        Native.DwmSetWindowAttribute(hwnd, Native.DWMWA_WINDOW_CORNER_PREFERENCE, ref corner, sizeof(int));
+        EdgeLine.Visibility = floating ? Visibility.Collapsed : Visibility.Visible;
+        EdgeLine.VerticalAlignment = s.Position == BarPosition.Top ? VerticalAlignment.Bottom : VerticalAlignment.Top;
+        Zones.Padding = floating ? new Thickness(6, 3, 6, 3) : new Thickness(8, 3, 8, 3);
+
+        BuildModules(s);
+        UpdatePosition();
+    }
+
+    void ApplyBackdrop()
+    {
+        BarSettings s = app.Store.Current;
+        bool ok = s.Backdrop != BarBackdrop.Solid && backdrop.Apply(s.Backdrop, Root.ActualTheme);
+        SolidFill.Visibility = ok ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    void BuildModules(BarSettings s)
+    {
+        // rebuild only when the module list changed; otherwise just refresh them
+        string layout = string.Join(";", s.Modules.Where(m => m.Enabled).Select(m => m.Id + ":" + m.Zone))
+                        + "|" + s.Position + "|" + s.ShowWindowTitles + "|" + context.Scale;
+        if (layout == moduleLayout)
+        {
+            foreach (BarModule m in modules) m.Refresh();
+            return;
+        }
+        moduleLayout = layout;
+        foreach (BarModule m in modules) m.Dispose();
+        modules.Clear();
+        LeftZone.Children.Clear();
+        CenterZone.Children.Clear();
+        RightZone.Children.Clear();
+
+        foreach (ModuleSetting ms in s.Modules.Where(m => m.Enabled))
+        {
+            BarModule? module = ms.Id switch
+            {
+                ModuleIds.Start => new StartModule(context),
+                ModuleIds.Pinned => new PinnedModule(context),
+                ModuleIds.Windows => new WindowsModule(context),
+                ModuleIds.Media => new MediaModule(context),
+                ModuleIds.Cpu => new StatModule(context, memory: false),
+                ModuleIds.Memory => new StatModule(context, memory: true),
+                ModuleIds.Clock => new ClockModule(context),
+                _ => null,
+            };
+            if (module == null) continue;
+            modules.Add(module);
+            StackPanel zone = ms.Zone switch { ModuleZone.Center => CenterZone, ModuleZone.Right => RightZone, _ => LeftZone };
+            zone.Children.Add(module.View);
+        }
+    }
+
+    // ---------- position ----------
+    void UpdatePosition()
+    {
+        if (closed) return;
+        BarSettings s = app.Store.Current;
+        IntPtr monitor = Native.MonitorFromPoint(new Native.POINT(), Native.MONITOR_DEFAULTTOPRIMARY);
+        var info = new Native.MONITORINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<Native.MONITORINFO>() };
+        if (!Native.GetMonitorInfo(monitor, ref info)) return;
+
+        double scale = Native.GetDpiForWindow(hwnd) / 96.0;
+        bool top = s.Position == BarPosition.Top;
+        bool floating = s.Style == BarStyle.Floating;
+        int height = (int)Math.Round(s.Height * scale);
+        int margin = floating ? (int)Math.Round(8 * scale) : 0;
+
+        Native.RECT area = appBar.Place(info.rcMonitor, top, height + margin, s.ReserveSpace);
+        var rect = new RectInt32(
+            area.Left + margin,
+            top ? area.Top + margin : area.Top,
+            area.Width - 2 * margin,
+            height);
+        AppWindow.MoveAndResize(rect);
+        appBar.NotifyMoved();
+
+        if (Math.Abs(scale - context.Scale) > 0.001) ApplySettings(); // moved to a monitor with other scaling
+    }
+
+    // ---------- context menu ----------
+    void Root_RightTapped(object sender, RightTappedRoutedEventArgs e)
+    {
+        var menu = new MenuFlyout { ShouldConstrainToRootBounds = false };
+        void Add(string text, string glyph, Action click)
+        {
+            var item = new MenuFlyoutItem { Text = text, Icon = new FontIcon { Glyph = glyph } };
+            item.Click += (_, _) => click();
+            menu.Items.Add(item);
+        }
+        Add("Barcraft settings", "\uE713", () => app.ShowSettings());
+        Add("Task Manager", "\uE9D9", Launcher.OpenTaskManager);
+        menu.Items.Add(new MenuFlyoutSeparator());
+        Add("Exit Barcraft", "\uE7E8", app.ExitApp);
+        menu.ShowAt(Root, e.GetPosition(Root));
+        e.Handled = true;
+    }
+
+    // ---------- drop files to pin them ----------
+    void Root_DragOver(object sender, DragEventArgs e)
+    {
+        if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        e.AcceptedOperation = DataPackageOperation.Link;
+        e.DragUIOverride.Caption = "Pin to Barcraft";
+        DropHint.Visibility = Visibility.Visible;
+        Root.DragLeave -= HideDropHint;
+        Root.DragLeave += HideDropHint;
+    }
+
+    void HideDropHint(object sender, DragEventArgs e) => DropHint.Visibility = Visibility.Collapsed;
+
+    async void Root_Drop(object sender, DragEventArgs e)
+    {
+        DropHint.Visibility = Visibility.Collapsed;
+        if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        var items = await e.DataView.GetStorageItemsAsync();
+        var added = new List<PinnedApp>();
+        foreach (IStorageItem item in items)
+        {
+            if (string.IsNullOrEmpty(item.Path)) continue;
+            string name = item is StorageFolder ? item.Name : Launcher.DisplayNameFor(item.Path);
+            added.Add(new PinnedApp { Name = name, Path = item.Path });
+        }
+        if (added.Count > 0) app.Store.Update(s => s.Pinned.AddRange(added));
+    }
+
+    // ---------- shutdown ----------
+    void Shutdown()
+    {
+        if (closed) return;
+        closed = true;
+        app.Store.Changed -= ApplySettings;
+        foreach (BarModule m in modules) m.Dispose();
+        modules.Clear();
+        appBar.Dispose();
+        backdrop.Dispose();
+    }
+}

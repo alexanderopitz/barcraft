@@ -1,0 +1,236 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Barcraft.Core;
+
+public enum BarPosition { Bottom, Top }
+public enum BarStyle { Docked, Floating }
+public enum BarBackdrop { Acrylic, Mica, Solid }
+public enum BarTheme { System, Light, Dark }
+public enum ModuleZone { Left, Center, Right }
+
+public sealed class ModuleSetting
+{
+    public string Id { get; set; } = "";
+    public bool Enabled { get; set; } = true;
+    public ModuleZone Zone { get; set; }
+}
+
+public sealed class PinnedApp
+{
+    public string Name { get; set; } = "";
+    /// <summary>A program, file, folder, URL or "shell:AppsFolder\&lt;AppID&gt;".</summary>
+    public string Path { get; set; } = "";
+    public string Arguments { get; set; } = "";
+}
+
+/// <summary>All settings. Stored as JSON in %LocalAppData%\Barcraft\settings.json.</summary>
+public sealed class BarSettings
+{
+    public int Version { get; set; } = 1;
+
+    public BarPosition Position { get; set; } = BarPosition.Bottom;
+    public BarStyle Style { get; set; } = BarStyle.Floating;
+    public BarBackdrop Backdrop { get; set; } = BarBackdrop.Acrylic;
+    public BarTheme Theme { get; set; } = BarTheme.System;
+    /// <summary>Height in pixels at 100 % scaling.</summary>
+    public int Height { get; set; } = 48;
+    /// <summary>Keep maximized windows from covering the bar.</summary>
+    public bool ReserveSpace { get; set; } = true;
+
+    public bool ShowWindowTitles { get; set; } = true;
+    public bool ClockShowSeconds { get; set; }
+    public bool ClockShowDate { get; set; } = true;
+
+    public List<ModuleSetting> Modules { get; set; } = DefaultModules();
+    public List<PinnedApp> Pinned { get; set; } = DefaultPinned();
+
+    public static List<ModuleSetting> DefaultModules() =>
+    [
+        new() { Id = ModuleIds.Start, Zone = ModuleZone.Left },
+        new() { Id = ModuleIds.Pinned, Zone = ModuleZone.Left },
+        new() { Id = ModuleIds.Windows, Zone = ModuleZone.Left },
+        new() { Id = ModuleIds.Media, Zone = ModuleZone.Right },
+        new() { Id = ModuleIds.Cpu, Zone = ModuleZone.Right },
+        new() { Id = ModuleIds.Memory, Zone = ModuleZone.Right },
+        new() { Id = ModuleIds.Clock, Zone = ModuleZone.Right },
+    ];
+
+    public static List<PinnedApp> DefaultPinned() =>
+    [
+        new() { Name = "File Explorer", Path = "explorer.exe" },
+        new() { Name = "Settings", Path = "ms-settings:" },
+    ];
+
+    public BarSettings Clone() => JsonSerializer.Deserialize(JsonSerializer.Serialize(this, SettingsJson.Default.BarSettings), SettingsJson.Default.BarSettings)!;
+
+    /// <summary>Fixes values from hand edits or older versions.</summary>
+    public void Normalize()
+    {
+        Height = Math.Clamp(Height, 32, 80);
+        Modules ??= DefaultModules();
+        Pinned ??= [];
+        // drop unknown or duplicate modules, add new ones (disabled) so they show up in settings
+        var seen = new HashSet<string>();
+        Modules = Modules.Where(m => ModuleIds.All.Contains(m.Id) && seen.Add(m.Id)).ToList();
+        foreach (string id in ModuleIds.All)
+            if (!seen.Contains(id)) Modules.Add(new ModuleSetting { Id = id, Enabled = false, Zone = ModuleZone.Right });
+        Pinned = Pinned.Where(p => !string.IsNullOrWhiteSpace(p.Path)).ToList();
+    }
+}
+
+public static class ModuleIds
+{
+    public const string Start = "start", Pinned = "pinned", Windows = "windows", Media = "media",
+        Cpu = "cpu", Memory = "memory", Clock = "clock";
+    public static readonly string[] All = [Start, Pinned, Windows, Media, Cpu, Memory, Clock];
+
+    public static string DisplayName(string id) => id switch
+    {
+        Start => "Start",
+        Pinned => "Pinned apps",
+        Windows => "Open windows",
+        Media => "Media",
+        Cpu => "CPU",
+        Memory => "Memory",
+        Clock => "Clock",
+        _ => id,
+    };
+
+    public static string Glyph(string id) => id switch
+    {
+        Start => "\uE782",
+        Pinned => "\uE718",
+        Windows => "\uE737",
+        Media => "\uE8D6",
+        Cpu => "\uE950",
+        Memory => "\uE964",
+        Clock => "\uE823",
+        _ => "\uE74C",
+    };
+}
+
+[JsonSourceGenerationOptions(WriteIndented = true, UseStringEnumConverter = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true)]
+[JsonSerializable(typeof(BarSettings))]
+internal partial class SettingsJson : JsonSerializerContext { }
+
+/// <summary>Loads and saves the settings and tells the app when they change.</summary>
+public sealed class SettingsStore
+{
+    public static string Folder { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Barcraft");
+    public static string FilePath { get; } = Path.Combine(Folder, "settings.json");
+
+    public BarSettings Current { get; private set; } = new();
+    public bool IsFirstRun { get; private set; }
+    public string? LoadError { get; private set; }
+
+    /// <summary>Raised on the UI thread after any change (from the settings window or a hand edit).</summary>
+    public event Action? Changed;
+
+    FileSystemWatcher? watcher;
+    DateTime lastOwnWrite;
+    readonly Microsoft.UI.Dispatching.DispatcherQueue dispatcher;
+    Microsoft.UI.Dispatching.DispatcherQueueTimer? saveTimer, reloadTimer;
+
+    public SettingsStore(Microsoft.UI.Dispatching.DispatcherQueue dispatcher)
+    {
+        this.dispatcher = dispatcher;
+    }
+
+    public void Load()
+    {
+        IsFirstRun = !File.Exists(FilePath);
+        Current = Read() ?? new BarSettings();
+        Current.Normalize();
+        if (IsFirstRun) SaveNow();
+        Watch();
+    }
+
+    BarSettings? Read()
+    {
+        if (!File.Exists(FilePath)) return null;
+        try
+        {
+            LoadError = null;
+            return JsonSerializer.Deserialize(File.ReadAllText(FilePath), SettingsJson.Default.BarSettings);
+        }
+        catch (Exception e)
+        {
+            LoadError = e.Message;
+            return null;
+        }
+    }
+
+    /// <summary>Changes the settings, applies them right away and saves them shortly after.</summary>
+    public void Update(Action<BarSettings> change)
+    {
+        change(Current);
+        Current.Normalize();
+        Changed?.Invoke();
+        saveTimer ??= CreateTimer(TimeSpan.FromMilliseconds(400), SaveNow);
+        saveTimer.Stop();
+        saveTimer.Start();
+    }
+
+    public void Reset()
+    {
+        Current = new BarSettings();
+        Current.Normalize();
+        Changed?.Invoke();
+        SaveNow();
+    }
+
+    public void SaveNow()
+    {
+        saveTimer?.Stop();
+        try
+        {
+            Directory.CreateDirectory(Folder);
+            string tmp = FilePath + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(Current, SettingsJson.Default.BarSettings));
+            lastOwnWrite = DateTime.UtcNow;
+            File.Move(tmp, FilePath, true);
+        }
+        catch { /* settings stay in memory; the next save tries again */ }
+    }
+
+    void Watch()
+    {
+        try
+        {
+            Directory.CreateDirectory(Folder);
+            watcher = new FileSystemWatcher(Folder, "settings.json") { NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName };
+            FileSystemEventHandler onChange = (_, _) => dispatcher.TryEnqueue(() =>
+            {
+                if ((DateTime.UtcNow - lastOwnWrite).TotalSeconds < 1.5) return;
+                reloadTimer ??= CreateTimer(TimeSpan.FromMilliseconds(300), ReloadFromDisk);
+                reloadTimer.Stop();
+                reloadTimer.Start();
+            });
+            watcher.Changed += onChange;
+            watcher.Created += onChange;
+            watcher.Renamed += (s, e) => onChange(s, e);
+            watcher.EnableRaisingEvents = true;
+        }
+        catch { }
+    }
+
+    void ReloadFromDisk()
+    {
+        BarSettings? s = Read();
+        if (s == null) return; // keep the current settings while the file is broken
+        s.Normalize();
+        Current = s;
+        Changed?.Invoke();
+    }
+
+    Microsoft.UI.Dispatching.DispatcherQueueTimer CreateTimer(TimeSpan interval, Action tick)
+    {
+        var t = dispatcher.CreateTimer();
+        t.Interval = interval;
+        t.IsRepeating = false;
+        t.Tick += (_, _) => tick();
+        return t;
+    }
+}

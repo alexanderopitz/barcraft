@@ -1,0 +1,25 @@
+<Project>
+  <!--
+    All build output (bin, obj, publish, installer) goes to a folder outside the source tree:
+    %USERPROFILE%\barcraft-build by default, or the folder in the BARCRAFT_BUILD_DIR environment
+    variable. This keeps the repository clean and works with Windows "Controlled folder access",
+    which blocks build tools from writing into Documents.
+  -->
+  <PropertyGroup>
+    <BarcraftBuildRoot Condition="'$(BarcraftBuildRoot)' == ''">$(BARCRAFT_BUILD_DIR)</BarcraftBuildRoot>
+    <BarcraftBuildRoot Condition="'$(BarcraftBuildRoot)' == ''">$(USERPROFILE)\barcraft-build</BarcraftBuildRoot>
+    <BarcraftVersion>2.0.0</BarcraftVersion>
+  </PropertyGroup>
+
+  <!-- .NET projects: the SDK's artifacts layout (artifacts\bin, artifacts\obj, artifacts\publish) -->
+  <PropertyGroup Condition="'$(MSBuildProjectExtension)' == '.csproj'">
+    <UseArtifactsOutput>true</UseArtifactsOutput>
+    <ArtifactsPath>$(BarcraftBuildRoot)\artifacts</ArtifactsPath>
+  </PropertyGroup>
+
+  <!-- WiX installer project -->
+  <PropertyGroup Condition="'$(MSBuildProjectExtension)' == '.wixproj'">
+    <BaseIntermediateOutputPath>$(BarcraftBuildRoot)\artifacts\obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(BarcraftBuildRoot)\artifacts\bin\$(MSBuildProjectName)\</BaseOutputPath>
+  </PropertyGroup>
+</Project>

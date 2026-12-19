@@ -1,0 +1,78 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+
+  <Package Name="Barcraft"
+           Manufacturer="Barcraft"
+           Version="$(var.Version)"
+           UpgradeCode="98ab10c1-5e22-4e69-8d69-9040fc22cdcd"
+           Scope="perMachine"
+           Compressed="yes">
+
+    <SummaryInformation Description="Barcraft - build your own taskbar for Windows" />
+
+    <!-- installing a newer version replaces the old one; going back is refused -->
+    <!-- AllowSameVersionUpgrades: a rebuilt installer with the same version number replaces the
+         installed one instead of being installed next to it -->
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Barcraft is already installed." AllowSameVersionUpgrades="yes" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <!-- Windows 10 version 1809 or newer -->
+    <Launch Condition="Installed OR VersionNT64 &gt;= 603" Message="Barcraft needs 64-bit Windows 10 or 11." />
+
+    <Icon Id="Barcraft.ico" SourceFile="$(var.IconPath)" />
+    <!-- advertised shortcuts need an icon with the same extension as their target -->
+    <Icon Id="BarcraftIcon.exe" SourceFile="$(var.PublishDir)\Barcraft.exe" />
+    <Property Id="ARPPRODUCTICON" Value="Barcraft.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/alexanderopitz/barcraft" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/alexanderopitz/barcraft/issues" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Barcraft" />
+    </StandardDirectory>
+
+    <!-- a running Barcraft is closed before files are replaced or removed -->
+    <util:CloseApplication Id="CloseBarcraft" Target="Barcraft.exe" CloseMessage="yes" RebootPrompt="no" TerminateProcess="0" />
+
+    <Feature Id="Main" Title="Barcraft" AllowAbsent="no">
+      <ComponentRef Id="MainExecutable" />
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentRef Id="AutostartEntry" />
+    </Feature>
+
+    <!-- the program itself, with the Start menu shortcut -->
+    <Component Id="MainExecutable" Directory="INSTALLFOLDER">
+      <File Id="BarcraftExe" Source="$(var.PublishDir)\Barcraft.exe" KeyPath="yes">
+        <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="Barcraft"
+                  Description="Build your own taskbar" WorkingDirectory="INSTALLFOLDER"
+                  Advertise="yes" Icon="BarcraftIcon.exe" />
+      </File>
+    </Component>
+
+    <!-- everything else the app needs (.NET and Windows App SDK runtime files) -->
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Files Include="$(var.PublishDir)\**">
+        <Exclude Files="$(var.PublishDir)\Barcraft.exe" />
+        <Exclude Files="$(var.PublishDir)\**\*.pdb" />
+      </Files>
+    </ComponentGroup>
+
+    <!-- start with Windows; removed again on uninstall (can be switched off in the app) -->
+    <Component Id="AutostartEntry" Directory="INSTALLFOLDER" Guid="6f0c2c9e-6a51-4f3b-9d7e-6b0a2c1f9a41">
+      <RegistryValue Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="Barcraft"
+                     Type="string" Value="&quot;[INSTALLFOLDER]Barcraft.exe&quot;" KeyPath="yes" />
+    </Component>
+
+    <!-- wizard: welcome, license, folder, install, finish (with "Start Barcraft now") -->
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <WixVariable Id="WixUILicenseRtf" Value="License.rtf" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Start Barcraft now" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <Property Id="WixShellExecTarget" Value="[#BarcraftExe]" />
+    <CustomAction Id="LaunchBarcraft" BinaryRef="Wix4UtilCA_X64" DllEntry="WixShellExec" Impersonate="yes" />
+    <UI>
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchBarcraft"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+    </UI>
+  </Package>
+</Wix>

@@ -1,0 +1,77 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <RootNamespace>Barcraft</RootNamespace>
+    <AssemblyName>Barcraft</AssemblyName>
+    <Product>Barcraft</Product>
+    <Version>$(BarcraftVersion)</Version>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- The icon is kept as Base64 text in the repository and decoded at build time (see below) -->
+    <BarcraftIconPath>$(BarcraftBuildRoot)\artifacts\generated\Barcraft.ico</BarcraftIconPath>
+    <ApplicationIcon>$(BarcraftIconPath)</ApplicationIcon>
+    <Platforms>x64;ARM64</Platforms>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <UseWinUI>true</UseWinUI>
+    <!-- Unpackaged app: installed by the MSI, no MSIX package -->
+    <WindowsPackageType>None</WindowsPackageType>
+    <!-- Ship the Windows App SDK and .NET with the app, so nothing else has to be installed -->
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <!-- only ship the UI languages Barcraft offers (keeps the install much smaller) -->
+    <SatelliteResourceLanguages>en;de</SatelliteResourceLanguages>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Program.cs has its own Main (single instance) -->
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Only the parts of the Windows App SDK that Barcraft uses. The Microsoft.WindowsAppSDK
+         package would also bring AI, machine learning, search and widgets (~60 MB more). -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.Base" Version="2.7.2" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="2.7.2" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.InteractiveExperiences" Version="2.7.2" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.2" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.DWrite" Version="2.7.2" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="2.7.2" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="Assets\**" Exclude="Assets\*.b64" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(BarcraftIconPath)" Link="Assets\Barcraft.ico" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+
+  <!-- dotnet publish leaves out the app's own Barcraft.pri (compiled XAML and resources) for
+       unpackaged apps; without it the app cannot load its windows -->
+  <Target Name="BarcraftPublishPri" AfterTargets="Publish">
+    <Copy SourceFiles="$(OutDir)$(TargetName).pri" DestinationFolder="$(PublishDir)" Condition="Exists('$(OutDir)$(TargetName).pri')" />
+    <Error Text="$(TargetName).pri was not found in $(OutDir)." Condition="!Exists('$(OutDir)$(TargetName).pri')" />
+  </Target>
+
+  <!-- Barcraft.ico.b64 -> Barcraft.ico, before anything needs the icon -->
+  <UsingTask TaskName="BarcraftDecodeBase64" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Input ParameterType="System.String" Required="true" />
+      <Output ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Output));
+        string text = System.IO.File.ReadAllText(Input).Replace("\r", "").Replace("\n", "").Trim();
+        System.IO.File.WriteAllBytes(Output, System.Convert.FromBase64String(text));
+      ]]></Code>
+    </Task>
+  </UsingTask>
+  <Target Name="BarcraftDecodeIcon" BeforeTargets="PrepareForBuild;BeforeBuild" Inputs="Assets\Barcraft.ico.b64" Outputs="$(BarcraftIconPath)">
+    <BarcraftDecodeBase64 Input="Assets\Barcraft.ico.b64" Output="$(BarcraftIconPath)" />
+  </Target>
+
+</Project>

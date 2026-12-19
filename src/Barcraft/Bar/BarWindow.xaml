@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="Barcraft.Bar.BarWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Barcraft">
+
+    <Grid x:Name="Root"
+          Background="Transparent"
+          AllowDrop="True"
+          DragOver="Root_DragOver"
+          Drop="Root_Drop"
+          RightTapped="Root_RightTapped">
+
+        <!-- solid fill when no backdrop is used or supported -->
+        <Border x:Name="SolidFill" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" Visibility="Collapsed" />
+
+        <!-- hairline towards the screen content (docked style) -->
+        <Border x:Name="EdgeLine" Height="1" VerticalAlignment="Top"
+                Background="{ThemeResource SurfaceStrokeColorDefaultBrush}" />
+
+        <Grid x:Name="Zones" Padding="6,5" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel x:Name="LeftZone" Orientation="Horizontal" Spacing="2" HorizontalAlignment="Left" />
+            <StackPanel x:Name="CenterZone" Grid.Column="1" Orientation="Horizontal" Spacing="2" />
+            <StackPanel x:Name="RightZone" Grid.Column="2" Orientation="Horizontal" Spacing="2" HorizontalAlignment="Right" />
+        </Grid>
+
+        <!-- drop hint when files are dragged onto the bar -->
+        <Border x:Name="DropHint" Visibility="Collapsed" Margin="3" CornerRadius="6"
+                BorderThickness="2" BorderBrush="{ThemeResource AccentFillColorDefaultBrush}"
+                Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+            <TextBlock Text="Drop to pin" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Style="{StaticResource BodyStrongTextBlockStyle}" />
+        </Border>
+    </Grid>
+</Window>
