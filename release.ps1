@@ -30,16 +30,23 @@ if (-not $version) { throw "BarcraftVersion was not found in Directory.Build.pro
 $tag = "v$version"
 Write-Host "Release $tag" -ForegroundColor Cyan
 
+# true when a command succeeds; its output is discarded. (Windows PowerShell 5.1 would treat
+# anything a program writes to stderr as an error while $ErrorActionPreference is 'Stop'.)
+function Test-Command([scriptblock]$Command) {
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { & $Command *> $null; return $LASTEXITCODE -eq 0 }
+    finally { $ErrorActionPreference = $previous }
+}
+
 # preconditions
 if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { throw "The GitHub CLI (gh) is not installed: https://cli.github.com" }
-gh auth status *> $null
-if ($LASTEXITCODE -ne 0) { throw "Not signed in to GitHub. Run: gh auth login" }
+if (-not (Test-Command { gh auth status })) { throw "Not signed in to GitHub. Run: gh auth login" }
 if (git -C $root status --porcelain) { throw "There are uncommitted changes. Commit them first, so the release matches the code." }
 git -C $root fetch --quiet origin
 $ahead = git -C $root rev-list --count '@{u}..HEAD'
 if ([int]$ahead -gt 0) { throw "$ahead commit(s) are not pushed yet. Push first: git push" }
-gh release view $tag *> $null
-if ($LASTEXITCODE -eq 0) { throw "The release $tag exists already. Raise BarcraftVersion in Directory.Build.props first." }
+if (Test-Command { gh release view $tag }) { throw "The release $tag exists already. Raise BarcraftVersion in Directory.Build.props first." }
 
 # build
 & (Join-Path $root 'build.ps1') -Configuration Release
@@ -51,7 +58,10 @@ if (-not (Test-Path $msi) -or -not (Test-Path $sha)) { throw "The installer or i
 Write-Host "`nCreating the GitHub release $tag ..." -ForegroundColor Cyan
 $arguments = @('release', 'create', $tag, $msi, $sha, '--title', "Barcraft $version", '--generate-notes', '--target', (git -C $root rev-parse HEAD))
 if ($Draft) { $arguments += '--draft' }
+$ErrorActionPreference = 'Continue' # gh reports progress on stderr
 gh @arguments
-if ($LASTEXITCODE -ne 0) { throw "Creating the release failed." }
+$failed = $LASTEXITCODE -ne 0
+$ErrorActionPreference = 'Stop'
+if ($failed) { throw "Creating the release failed." }
 
 Write-Host "`nDone: Barcraft $version is released$(if ($Draft) { ' as a draft' })." -ForegroundColor Green
