@@ -270,8 +270,9 @@ public sealed class MediaModule : BarModule
 {
     readonly StackPanel root = new() { Orientation = Orientation.Horizontal, Spacing = 2, Visibility = Visibility.Collapsed };
     readonly Border cover;
-    readonly TextBlock title, artist;
+    readonly MarqueeText title, artist;
     readonly FontIcon playIcon;
+    readonly Button infoButton;
     public override FrameworkElement View => root;
 
     public MediaModule(BarContext c) : base(c)
@@ -283,16 +284,20 @@ public sealed class MediaModule : BarModule
             CornerRadius = new CornerRadius(4),
             Background = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"],
         };
-        title = new TextBlock { Style = (Style)Application.Current.Resources["BarValueTextStyle"], MaxWidth = 170, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12 };
-        artist = new TextBlock { Style = (Style)Application.Current.Resources["BarCaptionTextStyle"], MaxWidth = 170, TextTrimming = TextTrimming.CharacterEllipsis };
+        title = new MarqueeText((Style)Application.Current.Resources["BarValueTextStyle"], 170, fontSize: 12);
+        artist = new MarqueeText((Style)Application.Current.Resources["BarCaptionTextStyle"], 170);
         var text = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
         text.Children.Add(title);
         text.Children.Add(artist);
         var info = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
         info.Children.Add(cover);
         info.Children.Add(text);
-        var infoButton = BarButton(info);
+        infoButton = BarButton(info);
         infoButton.Click += (_, _) => ShowPlayer();
+        // titles that are too long scroll while the mouse is over them
+        infoButton.PointerEntered += (_, _) => title.Scrolling = artist.Scrolling = true;
+        infoButton.PointerExited += (_, _) => title.Scrolling = artist.Scrolling = false;
+        infoButton.PointerCanceled += (_, _) => title.Scrolling = artist.Scrolling = false;
 
         playIcon = new FontIcon { Glyph = "\uE768", FontSize = 14 };
         root.Children.Add(infoButton);
@@ -320,6 +325,9 @@ public sealed class MediaModule : BarModule
         title.Text = m.Title;
         artist.Text = m.Artist;
         artist.Visibility = string.IsNullOrEmpty(m.Artist) ? Visibility.Collapsed : Visibility.Visible;
+        // long titles are cut off on the bar, so the tooltip shows them in full
+        string tip = string.IsNullOrEmpty(m.Artist) ? m.Title : m.Title + "\n" + m.Artist;
+        ToolTipService.SetToolTip(infoButton, string.IsNullOrWhiteSpace(tip) ? "Show player" : tip + "\nClick: show player");
         playIcon.Glyph = m.IsPlaying ? "\uE769" : "\uE768";
         cover.Child = m.Cover != null ? new Image { Source = m.Cover, Stretch = Stretch.UniformToFill } : new FontIcon { Glyph = "\uE8D6", FontSize = 14 };
     }
