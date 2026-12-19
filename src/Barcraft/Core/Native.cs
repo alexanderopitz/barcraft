@@ -121,7 +121,9 @@ public static partial class Native
     public const int GWL_EXSTYLE = -20, GWL_STYLE = -16;
     public const long WS_EX_TOOLWINDOW = 0x80, WS_EX_APPWINDOW = 0x40000, WS_EX_NOACTIVATE = 0x08000000;
     public const uint GW_OWNER = 4;
-    public const int SW_RESTORE = 9, SW_MINIMIZE = 6, SW_SHOWNOACTIVATE = 4;
+    public const int SW_HIDE = 0, SW_SHOW = 5, SW_RESTORE = 9, SW_MINIMIZE = 6, SW_SHOWNOACTIVATE = 4;
+    public static readonly IntPtr HWND_TOPMOST = new(-1);
+    public const uint WM_QUERYENDSESSION = 0x11, WM_ENDSESSION = 0x16;
     public const uint WM_CLOSE = 0x10, WM_GETICON = 0x7F, WM_SYSCOMMAND = 0x112, WM_DISPLAYCHANGE = 0x7E, WM_SETTINGCHANGE = 0x1A, WM_DPICHANGED = 0x2E0;
     public const int SC_CLOSE = 0xF060;
     public const uint MONITOR_DEFAULTTOPRIMARY = 1, MONITOR_DEFAULTTONEAREST = 2, MONITORINFOF_PRIMARY = 1;
@@ -134,7 +136,8 @@ public static partial class Native
     public const uint SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10, SWP_FRAMECHANGED = 0x20;
     public const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
 
-    public const uint ABM_NEW = 0, ABM_REMOVE = 1, ABM_QUERYPOS = 2, ABM_SETPOS = 3, ABM_ACTIVATE = 6, ABM_WINDOWPOSCHANGED = 9;
+    public const uint ABM_NEW = 0, ABM_REMOVE = 1, ABM_QUERYPOS = 2, ABM_SETPOS = 3, ABM_GETSTATE = 4, ABM_ACTIVATE = 6, ABM_WINDOWPOSCHANGED = 9, ABM_SETSTATE = 10;
+    public const int ABS_AUTOHIDE = 1;
     public const uint ABE_TOP = 1, ABE_BOTTOM = 3;
     public const int ABN_POSCHANGED = 1, ABN_FULLSCREENAPP = 2;
 
@@ -185,6 +188,9 @@ public static partial class Native
     [DllImport("user32.dll")] public static extern IntPtr SendMessageTimeout(IntPtr h, uint msg, IntPtr w, IntPtr l, uint flags, uint timeout, out IntPtr result);
     [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr h);
     [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string? cls, string? title);
+    [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT pt);
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT rect);
 
     // ---------- shell32 ----------
     [DllImport("shell32.dll")] public static extern IntPtr SHAppBarMessage(uint msg, ref APPBARDATA data);

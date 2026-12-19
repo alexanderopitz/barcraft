@@ -10,8 +10,14 @@ public sealed class ShellAppBar : IDisposable
 {
     readonly IntPtr hwnd;
     readonly uint callbackMessage;
+    readonly uint taskbarCreatedMessage; // sent by Explorer when it (re)starts
     readonly Native.SubclassProc subclass; // kept alive while subclassed
     bool registered;
+
+    /// <summary>Explorer restarted: the Windows taskbar is new and app bars must register again.</summary>
+    public event Action? TaskbarCreated;
+    /// <summary>Windows is signing out or shutting down (true), or that was cancelled (false).</summary>
+    public event Action<bool>? SessionEnding;
 
     /// <summary>The shell wants the bar to recalculate its position.</summary>
     public event Action? PositionChanged;
@@ -24,6 +30,7 @@ public sealed class ShellAppBar : IDisposable
     {
         this.hwnd = hwnd;
         callbackMessage = Native.RegisterWindowMessage("Barcraft.AppBarMessage");
+        taskbarCreatedMessage = Native.RegisterWindowMessage("TaskbarCreated");
         subclass = WndProc;
         Native.SetWindowSubclass(hwnd, subclass, (IntPtr)1, IntPtr.Zero);
     }
@@ -91,6 +98,17 @@ public sealed class ShellAppBar : IDisposable
         else if (msg is Native.WM_DISPLAYCHANGE or Native.WM_DPICHANGED)
         {
             DisplayChanged?.Invoke();
+        }
+        else if (msg == taskbarCreatedMessage && taskbarCreatedMessage != 0)
+        {
+            registered = false; // the new Explorer does not know us any more
+            TaskbarCreated?.Invoke();
+            PositionChanged?.Invoke();
+        }
+        else if (msg is Native.WM_QUERYENDSESSION or Native.WM_ENDSESSION)
+        {
+            // asked to end: true; the end was cancelled by some app: false
+            SessionEnding?.Invoke(msg == Native.WM_QUERYENDSESSION || wParam != IntPtr.Zero);
         }
         else if (msg == Native.WM_SETTINGCHANGE)
         {

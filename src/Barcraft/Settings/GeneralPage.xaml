@@ -54,7 +54,22 @@
             </local:SettingsCard>
 
             <TextBlock Text="Behavior" Style="{StaticResource SettingsSectionHeaderStyle}" />
-            <local:SettingsCard Header="Keep windows clear of the bar" Description="Maximized windows end at the bar instead of going under it." Glyph="&#xE7C4;">
+            <local:SettingsCard Header="Windows taskbar" Glyph="&#xE75B;"
+                                Description="Replace hides the Windows taskbar while Barcraft runs. It comes back when Barcraft exits, and after a crash at the next start. If it ever stays hidden, run: Barcraft.exe --restore">
+                <ComboBox x:Name="TaskbarBox" Style="{StaticResource SettingsComboStyle}" SelectionChanged="OnChanged">
+                    <x:String>Keep</x:String>
+                    <x:String>Replace</x:String>
+                </ComboBox>
+            </local:SettingsCard>
+            <local:SettingsCard Header="Hide automatically" Glyph="&#xE7B3;"
+                                Description="Always: the bar appears when the mouse touches the screen edge. Smart: the bar hides only while the active window covers it.">
+                <ComboBox x:Name="AutoHideBox" Style="{StaticResource SettingsComboStyle}" SelectionChanged="OnChanged">
+                    <x:String>Never</x:String>
+                    <x:String>Always</x:String>
+                    <x:String>Smart</x:String>
+                </ComboBox>
+            </local:SettingsCard>
+            <local:SettingsCard x:Name="ReserveCard" Header="Keep windows clear of the bar" Description="Maximized windows end at the bar instead of going under it." Glyph="&#xE7C4;">
                 <ToggleSwitch x:Name="ReserveSwitch" OnContent="" OffContent="" Toggled="OnChanged" />
             </local:SettingsCard>
             <local:SettingsCard Header="Show window titles" Description="Off shows open windows as icons only." Glyph="&#xE8C4;">

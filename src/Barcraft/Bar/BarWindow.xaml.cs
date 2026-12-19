@@ -23,6 +23,12 @@ public sealed partial class BarWindow : Window
     string moduleLayout = "";
     bool closed;
 
+    // auto-hide
+    readonly Microsoft.UI.Dispatching.DispatcherQueueTimer hideTimer;
+    Native.RECT barRect, monitorRect;
+    bool shown = true;
+    long leftAt; // when the mouse left the bar (Environment.TickCount64), 0 = inside
+
     public IntPtr Handle => hwnd;
     /// <summary>Device name of the monitor this bar belongs to ("" = main monitor).</summary>
     public string Device { get; }
@@ -65,6 +71,12 @@ public sealed partial class BarWindow : Window
         appBar.PositionChanged += () => DispatcherQueue.TryEnqueue(UpdatePosition);
         appBar.DisplayChanged += () => DispatcherQueue.TryEnqueue(app.OnDisplayChanged);
         appBar.FullScreenChanged += fullScreen => DispatcherQueue.TryEnqueue(() => presenter.IsAlwaysOnTop = !fullScreen);
+        appBar.TaskbarCreated += () => DispatcherQueue.TryEnqueue(app.OnTaskbarCreated);
+        appBar.SessionEnding += ending => app.OnSessionEnding(ending); // right away: Windows may not wait
+
+        hideTimer = DispatcherQueue.CreateTimer();
+        hideTimer.Interval = TimeSpan.FromMilliseconds(120);
+        hideTimer.Tick += (_, _) => AutoHideTick();
 
         Root.ActualThemeChanged += (_, _) => ApplyBackdrop();
         Closed += (_, _) => Shutdown();
@@ -106,6 +118,79 @@ public sealed partial class BarWindow : Window
 
         BuildModules(s);
         UpdatePosition();
+
+        if (s.AutoHide == AutoHideMode.Never)
+        {
+            hideTimer.Stop();
+            SetShown(true);
+        }
+        else hideTimer.Start();
+    }
+
+    // ---------- auto-hide ----------
+    void AutoHideTick()
+    {
+        if (closed) return;
+        BarSettings s = app.Store.Current;
+        bool want;
+        if (KeepVisible()) want = true;
+        else
+        {
+            bool hideNow = s.AutoHide == AutoHideMode.Always || (s.AutoHide == AutoHideMode.Smart && ForegroundCoversBar());
+            if (!hideNow) want = true;
+            else
+            {
+                Native.GetCursorPos(out Native.POINT p);
+                bool top = s.Position == BarPosition.Top;
+                bool atEdge = p.X >= monitorRect.Left && p.X < monitorRect.Right
+                              && (top ? p.Y <= monitorRect.Top + 1 : p.Y >= monitorRect.Bottom - 2);
+                int dx = context.Pixels(6), dy = context.Pixels(12);
+                bool overBar = p.X >= barRect.Left - dx && p.X < barRect.Right + dx && p.Y >= barRect.Top - dy && p.Y < barRect.Bottom + dy;
+                if (atEdge || (shown && overBar))
+                {
+                    want = true;
+                    leftAt = 0;
+                }
+                else if (shown)
+                {
+                    // a short grace time, so the bar does not vanish when the mouse slips off
+                    if (leftAt == 0) leftAt = Environment.TickCount64;
+                    want = Environment.TickCount64 - leftAt < 600;
+                }
+                else want = false;
+            }
+        }
+        SetShown(want);
+    }
+
+    /// <summary>A menu, tooltip or flyout of the bar is open, or something is being dragged.</summary>
+    bool KeepVisible() =>
+        context.Dragging
+        || (Root.XamlRoot != null && Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).Count > 0);
+
+    /// <summary>Smart mode: the active window overlaps the bar.</summary>
+    bool ForegroundCoversBar()
+    {
+        IntPtr fg = Native.GetForegroundWindow();
+        if (fg == IntPtr.Zero || fg == hwnd || Native.IsIconic(fg)) return false;
+        Native.GetWindowThreadProcessId(fg, out uint pid);
+        if (pid == Native.GetCurrentProcessId()) return false; // Barcraft's own windows
+        if ((Native.GetWindowLongPtr(fg, Native.GWL_EXSTYLE) & Native.WS_EX_TOOLWINDOW) != 0) return false;
+        if (Native.GetClassNameOf(fg) is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd") return false;
+        if (!Native.GetWindowRect(fg, out Native.RECT r)) return false;
+        return r.Left < barRect.Right && r.Right > barRect.Left && r.Top < barRect.Bottom && r.Bottom > barRect.Top;
+    }
+
+    void SetShown(bool value)
+    {
+        if (value == shown) return;
+        shown = value;
+        if (value)
+        {
+            Native.ShowWindow(hwnd, Native.SW_SHOWNOACTIVATE);
+            Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+        }
+        else Native.ShowWindow(hwnd, Native.SW_HIDE);
     }
 
     void ApplyBackdrop()
@@ -180,13 +265,17 @@ public sealed partial class BarWindow : Window
         int height = (int)Math.Round(s.Height * scale);
         int margin = floating ? (int)Math.Round(8 * scale) : 0;
 
-        Native.RECT area = appBar.Place(monitor.Bounds, top, height + margin, s.ReserveSpace);
+        // a bar that hides itself does not keep space free for itself
+        bool reserve = s.ReserveSpace && s.AutoHide == AutoHideMode.Never;
+        Native.RECT area = appBar.Place(monitor.Bounds, top, height + margin, reserve);
         var rect = new RectInt32(
             area.Left + margin,
             top ? area.Top + margin : area.Top,
             area.Width - 2 * margin,
             height);
         AppWindow.MoveAndResize(rect);
+        barRect = new Native.RECT(rect.X, rect.Y, rect.X + rect.Width, rect.Y + rect.Height);
+        monitorRect = monitor.Bounds;
         appBar.NotifyMoved();
 
         // moved to a monitor with other scaling
@@ -246,6 +335,7 @@ public sealed partial class BarWindow : Window
         if (closed) return;
         closed = true;
         app.Store.Changed -= ApplySettings;
+        hideTimer.Stop();
         foreach (BarModule m in modules) m.Dispose();
         modules.Clear();
         appBar.Dispose();

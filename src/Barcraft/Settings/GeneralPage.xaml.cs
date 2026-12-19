@@ -37,7 +37,10 @@ public sealed partial class GeneralPage : Page
         ThemeBox.SelectedIndex = (int)s.Theme;
         HeightSlider.Value = s.Height;
         HeightText.Text = s.Height.ToString();
+        TaskbarBox.SelectedIndex = (int)s.TaskbarMode;
+        AutoHideBox.SelectedIndex = (int)s.AutoHide;
         ReserveSwitch.IsOn = s.ReserveSpace;
+        UpdateReserveCard(s.AutoHide);
         TitlesSwitch.IsOn = s.ShowWindowTitles;
         SecondsSwitch.IsOn = s.ClockShowSeconds;
         DateSwitch.IsOn = s.ClockShowDate;
@@ -57,12 +60,18 @@ public sealed partial class GeneralPage : Page
             s.Position = (BarPosition)Math.Max(0, PositionBox.SelectedIndex);
             s.Backdrop = (BarBackdrop)Math.Max(0, BackdropBox.SelectedIndex);
             s.Theme = (BarTheme)Math.Max(0, ThemeBox.SelectedIndex);
+            s.TaskbarMode = (TaskbarMode)Math.Max(0, TaskbarBox.SelectedIndex);
+            s.AutoHide = (AutoHideMode)Math.Max(0, AutoHideBox.SelectedIndex);
             s.ReserveSpace = ReserveSwitch.IsOn;
             s.ShowWindowTitles = TitlesSwitch.IsOn;
             s.ClockShowSeconds = SecondsSwitch.IsOn;
             s.ClockShowDate = DateSwitch.IsOn;
         });
+        UpdateReserveCard((AutoHideMode)Math.Max(0, AutoHideBox.SelectedIndex));
     }
+
+    /// <summary>A bar that hides itself never keeps space free, so the switch does nothing then.</summary>
+    void UpdateReserveCard(AutoHideMode autoHide) => ReserveCard.IsEnabled = autoHide == AutoHideMode.Never;
 
     /// <summary>The setting value behind each entry of the monitor list.</summary>
     readonly List<string> monitorValues = [];

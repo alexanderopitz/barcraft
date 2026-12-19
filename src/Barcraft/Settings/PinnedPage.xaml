@@ -14,7 +14,7 @@
         </Grid.RowDefinitions>
         <TextBlock Text="Pinned apps" Style="{StaticResource SettingsPageTitleStyle}" />
         <TextBlock Grid.Row="1" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                   Text="Programs, files and folders on the bar. You can also drag them from Explorer onto the bar, or right-click an open window and choose Pin to bar. Drag the rows to reorder." />
+                   Text="Programs, files and folders on the bar. Drag them from Explorer onto the bar, or right-click an open window and choose Pin to bar. Drag the rows here, or the icons on the bar, to reorder. Groups open a menu with their apps: on the bar, drop an app onto a group to put it in there." />
 
         <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
             <Button Click="OnAddFile" Style="{StaticResource AccentButtonStyle}">
@@ -27,6 +27,12 @@
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon Glyph="&#xE8F4;" FontSize="14" />
                     <TextBlock Text="Add folder" />
+                </StackPanel>
+            </Button>
+            <Button Click="OnAddGroup">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon Glyph="&#xE8B7;" FontSize="14" />
+                    <TextBlock Text="New group" />
                 </StackPanel>
             </Button>
         </StackPanel>
@@ -44,26 +50,70 @@
                 <DataTemplate x:DataType="local:PinnedItem">
                     <Grid Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                           BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
-                          CornerRadius="{ThemeResource OverlayCornerRadius}" Padding="12,8,8,8" ColumnSpacing="14">
+                          CornerRadius="{ThemeResource OverlayCornerRadius}" Padding="12,8,8,8" ColumnSpacing="14" RowSpacing="8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
                         <FontIcon Glyph="&#xE76F;" FontSize="14" Foreground="{ThemeResource TextFillColorTertiaryBrush}" VerticalAlignment="Center" />
-                        <Image Grid.Column="1" Source="{x:Bind Icon}" Width="32" Height="32" VerticalAlignment="Center" />
+                        <Image Grid.Column="1" Source="{x:Bind Icon}" Width="32" Height="32" VerticalAlignment="Center"
+                               Visibility="{x:Bind IsApp}" />
+                        <FontIcon Grid.Column="1" Glyph="&#xE8B7;" FontSize="26" Width="32" VerticalAlignment="Center"
+                                  Visibility="{x:Bind IsGroup}" />
                         <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
                             <TextBox Text="{x:Bind Name, Mode=TwoWay}" MaxWidth="420" HorizontalAlignment="Left" MinWidth="240"
                                      PlaceholderText="Name" />
-                            <TextBlock Text="{x:Bind Path}" TextTrimming="CharacterEllipsis" Margin="2,0,0,0"
+                            <TextBlock Text="{x:Bind Subtitle}" TextTrimming="CharacterEllipsis" Margin="2,0,0,0"
                                        Style="{StaticResource CaptionTextBlockStyle}"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
-                        <Button Grid.Column="3" Click="{x:Bind Remove}" VerticalAlignment="Center"
-                                Background="Transparent" BorderThickness="0" ToolTipService.ToolTip="Remove">
+                        <Button Grid.Column="3" Click="{x:Bind ShowMoveMenu}" VerticalAlignment="Center"
+                                Visibility="{x:Bind IsApp}" Style="{StaticResource SubtleButtonStyle}"
+                                ToolTipService.ToolTip="Move to group">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon Glyph="&#xE8B7;" FontSize="14" />
+                                <TextBlock Text="Move to group" />
+                            </StackPanel>
+                        </Button>
+                        <Button Grid.Column="4" Click="{x:Bind Remove}" VerticalAlignment="Center"
+                                Style="{StaticResource SubtleButtonStyle}" ToolTipService.ToolTip="{x:Bind RemoveTip}">
                             <FontIcon Glyph="&#xE74D;" FontSize="16" />
                         </Button>
+
+                        <!-- the apps in a group; the x takes an app out of the group -->
+                        <ItemsControl Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" ItemsSource="{x:Bind Members}"
+                                      Visibility="{x:Bind IsGroup}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <VariableSizedWrapGrid Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="local:GroupMember">
+                                    <Border Margin="0,0,6,6" Padding="8,3,3,3" CornerRadius="12"
+                                            Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <Image Source="{x:Bind Icon}" Width="16" Height="16" VerticalAlignment="Center" />
+                                            <TextBlock Text="{x:Bind Name}" VerticalAlignment="Center" MaxWidth="180" TextTrimming="CharacterEllipsis" />
+                                            <Button Click="{x:Bind TakeOut}" Style="{StaticResource SubtleButtonStyle}" Padding="5"
+                                                    CornerRadius="10" ToolTipService.ToolTip="Take out of the group">
+                                                <FontIcon Glyph="&#xE711;" FontSize="10" />
+                                            </Button>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" Visibility="{x:Bind HasNoMembers}"
+                                   Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                   Text="Use Move to group on an app here, or drop an app onto the group on the bar." />
                     </Grid>
                 </DataTemplate>
             </ListView.ItemTemplate>

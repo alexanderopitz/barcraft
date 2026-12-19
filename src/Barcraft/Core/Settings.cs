@@ -8,6 +8,10 @@ public enum BarStyle { Docked, Floating }
 public enum BarBackdrop { Acrylic, Mica, Solid }
 public enum BarTheme { System, Light, Dark }
 public enum ModuleZone { Left, Center, Right }
+/// <summary>Supplement: Barcraft runs next to the Windows taskbar. Replace: the Windows taskbar is hidden.</summary>
+public enum TaskbarMode { Supplement, Replace }
+/// <summary>Never: always visible. Always: shows when the mouse reaches the edge. Smart: hides only while a window covers it.</summary>
+public enum AutoHideMode { Never, Always, Smart }
 
 public sealed class ModuleSetting
 {
@@ -22,6 +26,22 @@ public sealed class PinnedApp
     /// <summary>A program, file, folder, URL or "shell:AppsFolder\&lt;AppID&gt;".</summary>
     public string Path { get; set; } = "";
     public string Arguments { get; set; } = "";
+    /// <summary>Set for a group: the apps in it (a group has no path of its own). Groups do not nest.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<PinnedApp>? Items { get; set; }
+
+    [JsonIgnore] public bool IsGroup => Items != null;
+
+    public PinnedApp Copy() => new()
+    {
+        Name = Name,
+        Path = Path,
+        Arguments = Arguments,
+        Items = Items?.Select(i => i.Copy()).ToList(),
+    };
+
+    /// <summary>This app, or every app in this group.</summary>
+    public IEnumerable<PinnedApp> Apps() => Items ?? [this];
 }
 
 /// <summary>All settings. Stored as JSON in %LocalAppData%\Barcraft\settings.json.</summary>
@@ -33,6 +53,9 @@ public sealed class BarSettings
     public string Monitor { get; set; } = MonitorSetting.Primary;
     /// <summary>With bars on several monitors, each one lists only the windows on its own monitor.</summary>
     public bool OnlyWindowsOfThisMonitor { get; set; }
+
+    public TaskbarMode TaskbarMode { get; set; } = TaskbarMode.Supplement;
+    public AutoHideMode AutoHide { get; set; } = AutoHideMode.Never;
 
     public BarPosition Position { get; set; } = BarPosition.Bottom;
     public BarStyle Style { get; set; } = BarStyle.Floating;
@@ -97,7 +120,13 @@ public sealed class BarSettings
             Modules.Insert(before == null ? 0 : Modules.IndexOf(before) + 1, added);
             seen.Add(id);
         }
-        Pinned = Pinned.Where(p => !string.IsNullOrWhiteSpace(p.Path)).ToList();
+        // apps need a path; groups keep only real apps (no groups inside groups)
+        Pinned = Pinned.Where(p => p != null && (p.IsGroup || !string.IsNullOrWhiteSpace(p.Path))).ToList();
+        foreach (PinnedApp g in Pinned.Where(p => p.IsGroup))
+        {
+            g.Items = g.Items!.Where(i => i != null && !i.IsGroup && !string.IsNullOrWhiteSpace(i.Path)).ToList();
+            if (string.IsNullOrWhiteSpace(g.Name)) g.Name = "Group";
+        }
     }
 }
 

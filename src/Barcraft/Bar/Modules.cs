@@ -42,83 +42,6 @@ public sealed class StartModule : BarModule
 }
 
 // ============================================================================================
-// Pinned apps
-// ============================================================================================
-public sealed class PinnedModule : BarModule
-{
-    readonly StackPanel panel = new() { Orientation = Orientation.Horizontal, Spacing = 2 };
-    readonly List<(PinnedApp App, Button Button, Border Dot)> items = [];
-    public override FrameworkElement View => panel;
-
-    public PinnedModule(BarContext c) : base(c)
-    {
-        Context.Windows.Changed += UpdateRunning;
-        Refresh();
-    }
-
-    public override void Refresh()
-    {
-        panel.Children.Clear();
-        items.Clear();
-        foreach (PinnedApp app in Context.Settings.Pinned)
-        {
-            var icon = new Image
-            {
-                Width = 24,
-                Height = 24,
-                Source = IconLoader.ForTarget(app.Path, Context.Pixels(24)),
-            };
-            var dot = new Border
-            {
-                Width = 6,
-                Height = 3,
-                CornerRadius = new CornerRadius(1.5),
-                Background = (Brush)Application.Current.Resources["TextFillColorTertiaryBrush"],
-                VerticalAlignment = Context.Settings.Position == BarPosition.Top ? VerticalAlignment.Top : VerticalAlignment.Bottom,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(0, 1, 0, 1),
-                Visibility = Visibility.Collapsed,
-            };
-            var grid = new Grid { Width = 32, VerticalAlignment = VerticalAlignment.Stretch };
-            grid.Children.Add(new Viewbox { Child = icon, Width = 24, Height = 24, VerticalAlignment = VerticalAlignment.Center });
-            grid.Children.Add(dot);
-
-            var button = BarButton(grid, app.Name);
-            button.Padding = new Thickness(4, 0, 4, 0);
-            button.VerticalContentAlignment = VerticalAlignment.Stretch; // the dot sits at the edge
-            button.Click += (_, _) => Open(app);
-            OnMiddleClick(button, () => Launcher.Start(app.Path, app.Arguments));
-            button.ContextFlyout = Menu(
-                MenuItem("Open", "\uE8A7", () => Launcher.Start(app.Path, app.Arguments)),
-                MenuItem("Run as administrator", "\uE7EF", () => Launcher.Start(app.Path, app.Arguments, asAdmin: true)),
-                MenuItem("Open file location", "\uE838", () => Launcher.ShowInFolder(app.Path)),
-                new MenuFlyoutSeparator(),
-                MenuItem("Unpin from bar", "\uE77A", () => Context.App.Store.Update(s => s.Pinned.Remove(app))));
-            panel.Children.Add(button);
-            items.Add((app, button, dot));
-        }
-        UpdateRunning();
-    }
-
-    void Open(PinnedApp app)
-    {
-        // a running app is brought to the front instead of starting a second copy
-        string? path = Launcher.ResolvePath(app.Path);
-        TrackedWindow? w = path == null ? null : Context.Windows.Windows.FirstOrDefault(x => string.Equals(x.ProcessPath, path, StringComparison.OrdinalIgnoreCase));
-        if (w != null) Context.Windows.Activate(w);
-        else Launcher.Start(app.Path, app.Arguments);
-    }
-
-    void UpdateRunning()
-    {
-        foreach (var (app, _, dot) in items)
-            dot.Visibility = Context.Windows.IsRunning(Launcher.ResolvePath(app.Path)) ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    public override void Dispose() => Context.Windows.Changed -= UpdateRunning;
-}
-
-// ============================================================================================
 // Open windows
 // ============================================================================================
 public sealed class WindowsModule : BarModule
@@ -250,7 +173,7 @@ public sealed class WindowsModule : BarModule
     bool CanPin(TrackedWindow w)
     {
         string? target = PinTarget(w);
-        return target != null && !Context.Settings.Pinned.Any(p => string.Equals(Launcher.ResolvePath(p.Path) ?? p.Path, target, StringComparison.OrdinalIgnoreCase));
+        return target != null && !Context.Settings.Pinned.SelectMany(p => p.Apps()).Any(p => string.Equals(Launcher.ResolvePath(p.Path) ?? p.Path, target, StringComparison.OrdinalIgnoreCase));
     }
 
     static string? PinTarget(TrackedWindow w) =>

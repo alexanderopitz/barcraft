@@ -16,13 +16,14 @@ public partial class App : Application
     public WindowTracker Windows { get; }
     public SystemStats Stats { get; }
     public MediaService Media { get; }
+    public TaskbarHider Taskbar { get; } = new();
 
     /// <summary>The bars that are open now, one per monitor.</summary>
     public IReadOnlyList<BarWindow> Bars => bars;
 
     readonly List<BarWindow> bars = [];
     SettingsWindow? settings;
-    DispatcherQueueTimer? displayTimer;
+    DispatcherQueueTimer? displayTimer, taskbarTimer;
     string barLayout = "";
     bool exiting;
     readonly string[] args;
@@ -38,6 +39,9 @@ public partial class App : Application
         Stats = new SystemStats(Dispatcher);
         Media = new MediaService(Dispatcher);
         UnhandledException += OnUnhandledException;
+        // whatever ends the process, the Windows taskbar comes back
+        AppDomain.CurrentDomain.UnhandledException += (_, _) => Taskbar.Restore();
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => Taskbar.Restore();
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs e)
@@ -56,8 +60,13 @@ public partial class App : Application
         {
             Stats.Wanted = ModuleIds.StatsNeeded(Store.Current.Modules);
             SyncBars();
+            ApplyTaskbarMode();
         };
         SyncBars();
+
+        // an earlier run that was killed may have left the Windows taskbar hidden
+        Taskbar.LoadSaved();
+        ApplyTaskbarMode();
 
         if (Store.IsFirstRun || args.Contains("--settings")) ShowSettings(welcome: Store.IsFirstRun);
         else if (Store.LoadError != null) ShowSettings();
@@ -112,6 +121,38 @@ public partial class App : Application
         displayTimer.Start();
     }
 
+    // ---------- Windows taskbar ----------
+    void ApplyTaskbarMode()
+    {
+        if (exiting) return;
+        bool replace = Store.Current.TaskbarMode == TaskbarMode.Replace;
+        Taskbar.Apply(replace);
+        if (replace)
+        {
+            if (taskbarTimer == null)
+            {
+                taskbarTimer = Dispatcher.CreateTimer();
+                taskbarTimer.Interval = TimeSpan.FromSeconds(1);
+                taskbarTimer.Tick += (_, _) => Taskbar.KeepHidden();
+            }
+            taskbarTimer.Start();
+        }
+        else taskbarTimer?.Stop();
+    }
+
+    /// <summary>Explorer restarted: its new taskbar is visible again.</summary>
+    public void OnTaskbarCreated()
+    {
+        if (Store.Current.TaskbarMode == TaskbarMode.Replace) Taskbar.Reapply();
+    }
+
+    /// <summary>Signing out or shutting down: give the taskbar back first (Windows keeps its auto-hide setting).</summary>
+    public void OnSessionEnding(bool ending)
+    {
+        if (ending) Taskbar.Restore();
+        else ApplyTaskbarMode(); // cancelled
+    }
+
     public void RunOnUi(Action<App> action) => Dispatcher.TryEnqueue(() => action(this));
 
     public void ShowSettings(bool welcome = false)
@@ -128,6 +169,8 @@ public partial class App : Application
     public void ExitApp()
     {
         exiting = true;
+        taskbarTimer?.Stop();
+        Taskbar.Restore();
         Store.SaveNow();
         settings?.Close();
         foreach (BarWindow b in bars.ToList()) b.Close();

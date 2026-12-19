@@ -15,6 +15,8 @@ public sealed class BarContext
     public WindowTracker Windows => App.Windows;
     /// <summary>Physical pixels per layout pixel (1.0 at 100 % scaling).</summary>
     public double Scale { get; set; } = 1.0;
+    /// <summary>An item is being dragged on the bar (keeps an auto-hiding bar visible).</summary>
+    public bool Dragging { get; set; }
 
     public int Pixels(double dip) => Math.Max(1, (int)Math.Round(dip * Scale));
 }
