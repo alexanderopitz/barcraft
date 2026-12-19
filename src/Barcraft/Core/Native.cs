@@ -124,7 +124,7 @@ public static partial class Native
     public const int SW_HIDE = 0, SW_SHOW = 5, SW_RESTORE = 9, SW_MINIMIZE = 6, SW_SHOWNOACTIVATE = 4;
     public static readonly IntPtr HWND_TOPMOST = new(-1);
     public const uint WM_QUERYENDSESSION = 0x11, WM_ENDSESSION = 0x16;
-    public const uint WM_CLOSE = 0x10, WM_GETICON = 0x7F, WM_SYSCOMMAND = 0x112, WM_DISPLAYCHANGE = 0x7E, WM_SETTINGCHANGE = 0x1A, WM_DPICHANGED = 0x2E0;
+    public const uint WM_CLOSE = 0x10, WM_GETICON = 0x7F, WM_SYSCOMMAND = 0x112, WM_DISPLAYCHANGE = 0x7E, WM_SETTINGCHANGE = 0x1A, WM_DPICHANGED = 0x2E0, WM_NCCALCSIZE = 0x83;
     public const int SC_CLOSE = 0xF060;
     public const uint MONITOR_DEFAULTTOPRIMARY = 1, MONITOR_DEFAULTTONEAREST = 2, MONITORINFOF_PRIMARY = 1;
     public const uint EVENT_SYSTEM_MOVESIZEEND = 0x000B;

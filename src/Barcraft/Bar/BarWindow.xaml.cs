@@ -68,6 +68,9 @@ public sealed partial class BarWindow : Window
 
         backdrop = new BackdropController(this);
         appBar = new ShellAppBar(hwnd);
+        // recalculate the frame now that the app bar removes it (see ShellAppBar, WM_NCCALCSIZE)
+        Native.SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0,
+            Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOZORDER | Native.SWP_NOACTIVATE | Native.SWP_FRAMECHANGED);
         appBar.PositionChanged += () => DispatcherQueue.TryEnqueue(UpdatePosition);
         appBar.DisplayChanged += () => DispatcherQueue.TryEnqueue(app.OnDisplayChanged);
         appBar.FullScreenChanged += fullScreen => DispatcherQueue.TryEnqueue(() => presenter.IsAlwaysOnTop = !fullScreen);

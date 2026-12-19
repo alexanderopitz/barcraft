@@ -87,6 +87,13 @@ public sealed class ShellAppBar : IDisposable
 
     IntPtr WndProc(IntPtr h, uint msg, IntPtr wParam, IntPtr lParam, IntPtr id, IntPtr refData)
     {
+        if (msg == Native.WM_NCCALCSIZE && wParam != IntPtr.Zero)
+        {
+            // WinUI insists on a dialog frame (WS_DLGFRAME) and puts it back whenever the style is
+            // changed. Windows draws that 3 px frame light, a white line around a dark bar. With
+            // the whole window as client area there is no frame left to draw, whatever the style.
+            return IntPtr.Zero;
+        }
         if (msg == callbackMessage && callbackMessage != 0)
         {
             switch ((int)wParam)
