@@ -172,6 +172,15 @@ public sealed class PinnedModule : BarModule
         menu.Items.Add(move);
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(MenuItem("Unpin from bar", "\uE77A", () => Context.App.Store.Update(s => s.Pinned.Remove(app))));
+        // like the taskbar: recent files of the app on top, read fresh each time
+        const string appsFolder = @"shell:AppsFolder\";
+        string? appId = app.Path.StartsWith(appsFolder, StringComparison.OrdinalIgnoreCase) ? app.Path[appsFolder.Length..] : null;
+        menu.Opening += (_, _) =>
+        {
+            string? exe = Launcher.ResolvePath(app.Path);
+            if (exe != null && !exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) exe = null;
+            AppMenus.FillRecent(menu, appId, exe, Context.Pixels(16));
+        };
         return menu;
     }
 

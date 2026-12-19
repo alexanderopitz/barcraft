@@ -147,7 +147,7 @@ public static partial class Native
     public const uint WINEVENT_OUTOFCONTEXT = 0, WINEVENT_SKIPOWNPROCESS = 2;
 
     public const uint INPUT_KEYBOARD = 1, KEYEVENTF_KEYUP = 2;
-    public const ushort VK_LWIN = 0x5B, VK_N = 0x4E, VK_D = 0x44;
+    public const ushort VK_LWIN = 0x5B, VK_N = 0x4E, VK_D = 0x44, VK_S = 0x53, VK_R = 0x52, VK_X = 0x58;
 
     public const int SIIGBF_BIGGERSIZEOK = 0x1, SIIGBF_ICONONLY = 0x4;
 

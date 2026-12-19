@@ -22,6 +22,40 @@
                 </StackPanel>
             </Grid>
 
+            <TextBlock Text="Updates" Style="{StaticResource SettingsSectionHeaderStyle}" />
+            <local:SettingsCard x:Name="UpdateCard" Header="Barcraft is up to date" Glyph="&#xE895;">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <ProgressRing x:Name="UpdateRing" Width="20" Height="20" IsActive="False" Visibility="Collapsed" />
+                    <Button x:Name="CheckButton" Content="Check now" Click="OnCheck" />
+                </StackPanel>
+            </local:SettingsCard>
+
+            <!-- a newer release: what's new, and what to do -->
+            <Border x:Name="UpdatePanel" Visibility="Collapsed" Padding="20,16" CornerRadius="{ThemeResource OverlayCornerRadius}"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource AccentFillColorDefaultBrush}" BorderThickness="1">
+                <StackPanel Spacing="10">
+                    <TextBlock x:Name="UpdateTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto">
+                        <TextBlock x:Name="UpdateNotes" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </ScrollViewer>
+                    <ProgressBar x:Name="DownloadBar" Maximum="1" Visibility="Collapsed" />
+                    <TextBlock TextWrapping="Wrap" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               Text="The installer is checked against its SHA-256 checksum. Windows asks for permission, Barcraft closes during the install and starts again afterwards. Your settings stay as they are." />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="InstallButton" Content="Update now" Style="{StaticResource AccentButtonStyle}" Click="OnInstall" />
+                        <Button x:Name="SkipButton" Content="Skip this version" Click="OnSkip" />
+                        <HyperlinkButton x:Name="ReleaseLink" Content="Release on GitHub" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <local:SettingsCard Header="Check for updates automatically" Description="Shortly after Barcraft starts and then every 6 hours." Glyph="&#xE823;">
+                <ToggleSwitch x:Name="AutoUpdateSwitch" OnContent="" OffContent="" Toggled="OnAutoUpdate" />
+            </local:SettingsCard>
+
+            <TextBlock Text="More" Style="{StaticResource SettingsSectionHeaderStyle}" />
             <local:SettingsCard Header="Settings file" Glyph="&#xE8A5;" x:Name="SettingsFileCard">
                 <Button Content="Open folder" Click="OnOpenFolder" />
             </local:SettingsCard>

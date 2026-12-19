@@ -46,4 +46,9 @@ $msi = Get-ChildItem (Join-Path $buildRoot 'artifacts\bin\Barcraft.Installer') -
 Copy-Item $msi.FullName $installerDir -Force
 $out = Join-Path $installerDir $msi.Name
 
+# checksum for the updater: attach <name>.msi and <name>.msi.sha256 to the GitHub release
+$hash = (Get-FileHash $out -Algorithm SHA256).Hash.ToLower()
+[IO.File]::WriteAllText("$out.sha256", "$hash  $($msi.Name)`n")
+Write-Host "Checksum: $out.sha256"
+
 Write-Host "`nDone: $out ($([math]::Round((Get-Item $out).Length / 1MB, 1)) MB)" -ForegroundColor Green

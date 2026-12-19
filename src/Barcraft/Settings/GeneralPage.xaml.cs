@@ -42,6 +42,8 @@ public sealed partial class GeneralPage : Page
         ReserveSwitch.IsOn = s.ReserveSpace;
         UpdateReserveCard(s.AutoHide);
         TitlesSwitch.IsOn = s.ShowWindowTitles;
+        GroupingBox.SelectedIndex = (int)s.WindowGrouping;
+        FullscreenSwitch.IsOn = s.HideOnFullscreen;
         SecondsSwitch.IsOn = s.ClockShowSeconds;
         DateSwitch.IsOn = s.ClockShowDate;
         AutostartSwitch.IsOn = Autostart.IsEnabled;
@@ -64,6 +66,8 @@ public sealed partial class GeneralPage : Page
             s.AutoHide = (AutoHideMode)Math.Max(0, AutoHideBox.SelectedIndex);
             s.ReserveSpace = ReserveSwitch.IsOn;
             s.ShowWindowTitles = TitlesSwitch.IsOn;
+            s.WindowGrouping = (WindowGrouping)Math.Max(0, GroupingBox.SelectedIndex);
+            s.HideOnFullscreen = FullscreenSwitch.IsOn;
             s.ClockShowSeconds = SecondsSwitch.IsOn;
             s.ClockShowDate = DateSwitch.IsOn;
         });

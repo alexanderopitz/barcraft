@@ -38,158 +38,9 @@ public sealed class StartModule : BarModule
         button = BarButton(logo, "Start");
         button.Padding = new Thickness(12, 0, 12, 0);
         button.Click += (_, _) => Launcher.OpenStartMenu();
+        // right-click: the same menu as Win+X on the Windows Start button
+        button.ContextFlyout = AppMenus.StartMenu();
     }
-}
-
-// ============================================================================================
-// Open windows
-// ============================================================================================
-public sealed class WindowsModule : BarModule
-{
-    readonly StackPanel panel = new() { Orientation = Orientation.Horizontal, Spacing = 2 };
-    readonly Dictionary<IntPtr, WindowButton> buttons = [];
-    public override FrameworkElement View => panel;
-
-    sealed class WindowButton
-    {
-        public required Button Button { get; init; }
-        public required Image Icon { get; init; }
-        public required TextBlock Title { get; init; }
-        public required Border Indicator { get; init; }
-        public required TrackedWindow Window { get; set; }
-    }
-
-    public WindowsModule(BarContext c) : base(c)
-    {
-        Context.Windows.Changed += Update;
-        Update();
-    }
-
-    public override void Refresh()
-    {
-        panel.Children.Clear();
-        buttons.Clear();
-        Update();
-    }
-
-    void Update()
-    {
-        var windows = Context.Windows.Windows;
-        // with bars on several monitors, each can list only the windows on its own monitor
-        if (Context.Settings.OnlyWindowsOfThisMonitor && Context.App.Bars.Count > 1)
-        {
-            IntPtr monitor = Context.Window.Monitor;
-            windows = windows.Where(w => w.Monitor == monitor).ToList();
-        }
-        var alive = windows.Select(w => w.Handle).ToHashSet();
-        foreach (IntPtr gone in buttons.Keys.Where(h => !alive.Contains(h)).ToList())
-        {
-            panel.Children.Remove(buttons[gone].Button);
-            buttons.Remove(gone);
-        }
-
-        for (int i = 0; i < windows.Count; i++)
-        {
-            TrackedWindow w = windows[i];
-            if (!buttons.TryGetValue(w.Handle, out WindowButton? wb))
-            {
-                wb = Create(w);
-                buttons[w.Handle] = wb;
-            }
-            wb.Window = w;
-            int index = panel.Children.IndexOf(wb.Button);
-            if (index != i)
-            {
-                if (index >= 0) panel.Children.RemoveAt(index);
-                panel.Children.Insert(Math.Min(i, panel.Children.Count), wb.Button);
-            }
-            UpdateLook(wb);
-        }
-    }
-
-    WindowButton Create(TrackedWindow w)
-    {
-        bool titles = Context.Settings.ShowWindowTitles;
-        var icon = new Image
-        {
-            Width = 20,
-            Height = 20,
-            Source = w.IconSource != null ? IconLoader.Get(w.IconSource, Context.Pixels(20)) : null,
-        };
-        var title = new TextBlock
-        {
-            MaxWidth = 150,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            TextWrapping = TextWrapping.NoWrap,
-            VerticalAlignment = VerticalAlignment.Center,
-            Style = (Style)Application.Current.Resources["BodyTextBlockStyle"],
-            Visibility = titles ? Visibility.Visible : Visibility.Collapsed,
-        };
-        var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
-        content.Children.Add(icon);
-        content.Children.Add(title);
-
-        bool top = Context.Settings.Position == BarPosition.Top;
-        var indicator = new Border
-        {
-            Height = 3,
-            CornerRadius = new CornerRadius(1.5),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = top ? VerticalAlignment.Top : VerticalAlignment.Bottom,
-            Margin = new Thickness(0, 1, 0, 1),
-        };
-        var grid = new Grid { VerticalAlignment = VerticalAlignment.Stretch, MinWidth = 32 };
-        grid.Children.Add(content);
-        grid.Children.Add(indicator);
-
-        var button = BarButton(grid);
-        button.Padding = new Thickness(titles ? 10 : 6, 0, titles ? 12 : 6, 0);
-        button.VerticalContentAlignment = VerticalAlignment.Stretch; // the indicator sits at the edge
-        var wb = new WindowButton { Button = button, Icon = icon, Title = title, Indicator = indicator, Window = w };
-        button.Click += (_, _) => Context.Windows.Activate(wb.Window);
-        OnMiddleClick(button, () => WindowTracker.Close(wb.Window));
-
-        var pin = MenuItem("Pin to bar", "\uE718", () => PinWindow(wb.Window));
-        var flyout = Menu(pin, new MenuFlyoutSeparator(), MenuItem("Close window", "\uE8BB", () => WindowTracker.Close(wb.Window)));
-        flyout.Opening += (_, _) => pin.IsEnabled = CanPin(wb.Window);
-        button.ContextFlyout = flyout;
-        return wb;
-    }
-
-    void UpdateLook(WindowButton wb)
-    {
-        TrackedWindow w = wb.Window;
-        bool active = w.Handle == Context.Windows.Foreground && !w.Minimized;
-        wb.Title.Text = w.Title;
-        ToolTipService.SetToolTip(wb.Button, w.Title);
-        wb.Icon.Opacity = w.Minimized ? 0.55 : 1.0;
-        wb.Button.Background = active
-            ? (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"]
-            : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        wb.Indicator.Width = active ? 16 : 6;
-        wb.Indicator.Background = (Brush)Application.Current.Resources[active ? "AccentFillColorDefaultBrush" : "TextFillColorTertiaryBrush"];
-    }
-
-    bool CanPin(TrackedWindow w)
-    {
-        string? target = PinTarget(w);
-        return target != null && !Context.Settings.Pinned.SelectMany(p => p.Apps()).Any(p => string.Equals(Launcher.ResolvePath(p.Path) ?? p.Path, target, StringComparison.OrdinalIgnoreCase));
-    }
-
-    static string? PinTarget(TrackedWindow w) =>
-        w.AppId != null && (w.ProcessPath?.EndsWith("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase) ?? true)
-            ? @"shell:AppsFolder\" + w.AppId
-            : w.ProcessPath;
-
-    void PinWindow(TrackedWindow w)
-    {
-        string? target = PinTarget(w);
-        if (target == null) return;
-        string name = target.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) ? w.Title : Launcher.DisplayNameFor(target);
-        Context.App.Store.Update(s => s.Pinned.Add(new PinnedApp { Name = name, Path = target }));
-    }
-
-    public override void Dispose() => Context.Windows.Changed -= Update;
 }
 
 // ============================================================================================
@@ -354,7 +205,17 @@ public sealed class RateModule : BarModule
         stack.Children.Add(first);
         stack.Children.Add(second);
         button = BarButton(stack);
-        button.Click += (_, _) => Launcher.OpenTaskManager();
+        if (network)
+        {
+            // like the network icon of the Windows taskbar: the list of networks to connect to
+            button.Click += (_, _) => Launcher.Start("ms-availablenetworks:");
+            button.ContextFlyout = Menu(
+                MenuItem("Network and Internet settings", "\uE774", () => Launcher.Start("ms-settings:network")),
+                MenuItem("Advanced network settings", "\uE839", () => Launcher.Start("ms-settings:network-advancedsettings")),
+                new MenuFlyoutSeparator(),
+                MenuItem("Task Manager", "\uE9D9", Launcher.OpenTaskManager));
+        }
+        else button.Click += (_, _) => Launcher.OpenTaskManager();
         Context.App.Stats.Updated += Update;
         Update();
     }
@@ -374,7 +235,7 @@ public sealed class RateModule : BarModule
         second.Text = (network ? "↑ " : "W ") + Rate(b);
         ToolTipService.SetToolTip(button, (network
             ? $"Network\nReceiving: {Rate(a)}\nSending: {Rate(b)}"
-            : $"Disk (all drives)\nReading: {Rate(a)}\nWriting: {Rate(b)}") + "\nClick: Task Manager");
+            : $"Disk (all drives)\nReading: {Rate(a)}\nWriting: {Rate(b)}") + (network ? "\nClick: available networks" : "\nClick: Task Manager"));
     }
 
     /// <summary>Bytes per second as "0 KB/s", "1.4 MB/s", "1.20 GB/s".</summary>

@@ -69,11 +69,21 @@
                     <x:String>Smart</x:String>
                 </ComboBox>
             </local:SettingsCard>
+            <local:SettingsCard Header="Hide for full-screen apps" Description="Games, videos and presentations get the whole screen." Glyph="&#xE740;">
+                <ToggleSwitch x:Name="FullscreenSwitch" OnContent="" OffContent="" Toggled="OnChanged" />
+            </local:SettingsCard>
             <local:SettingsCard x:Name="ReserveCard" Header="Keep windows clear of the bar" Description="Maximized windows end at the bar instead of going under it." Glyph="&#xE7C4;">
                 <ToggleSwitch x:Name="ReserveSwitch" OnContent="" OffContent="" Toggled="OnChanged" />
             </local:SettingsCard>
             <local:SettingsCard Header="Show window titles" Description="Off shows open windows as icons only." Glyph="&#xE8C4;">
                 <ToggleSwitch x:Name="TitlesSwitch" OnContent="" OffContent="" Toggled="OnChanged" />
+            </local:SettingsCard>
+            <local:SettingsCard Header="Group windows of one app" Description="One button per app, with a menu of its windows. When full groups only when the bar runs out of space." Glyph="&#xE8A9;">
+                <ComboBox x:Name="GroupingBox" Style="{StaticResource SettingsComboStyle}" SelectionChanged="OnChanged">
+                    <x:String>Never</x:String>
+                    <x:String>Always</x:String>
+                    <x:String>When full</x:String>
+                </ComboBox>
             </local:SettingsCard>
             <local:SettingsCard x:Name="OwnWindowsCard" Header="Only windows of this monitor" Description="With bars on several monitors, each bar lists only the windows on its own screen." Glyph="&#xE737;">
                 <ToggleSwitch x:Name="OwnWindowsSwitch" OnContent="" OffContent="" Toggled="OnChanged" />

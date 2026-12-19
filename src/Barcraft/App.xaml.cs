@@ -17,6 +17,7 @@ public partial class App : Application
     public SystemStats Stats { get; }
     public MediaService Media { get; }
     public TaskbarHider Taskbar { get; } = new();
+    public Updater Updates { get; }
 
     /// <summary>The bars that are open now, one per monitor.</summary>
     public IReadOnlyList<BarWindow> Bars => bars;
@@ -38,6 +39,9 @@ public partial class App : Application
         Windows = new WindowTracker(Dispatcher);
         Stats = new SystemStats(Dispatcher);
         Media = new MediaService(Dispatcher);
+        Updates = new Updater(Dispatcher, Store);
+        Updates.Found += () => ShowSettings(page: "about");
+        Updates.ReadyToExit += ExitApp;
         UnhandledException += OnUnhandledException;
         // whatever ends the process, the Windows taskbar comes back
         AppDomain.CurrentDomain.UnhandledException += (_, _) => Taskbar.Restore();
@@ -54,6 +58,7 @@ public partial class App : Application
         Stats.Wanted = ModuleIds.StatsNeeded(Store.Current.Modules);
         Stats.Start();
         Media.Start();
+        Updates.Start();
 
         // subscribed before any bar, so bars are added or removed before they apply new settings
         Store.Changed += () =>
@@ -155,13 +160,15 @@ public partial class App : Application
 
     public void RunOnUi(Action<App> action) => Dispatcher.TryEnqueue(() => action(this));
 
-    public void ShowSettings(bool welcome = false)
+    /// <summary>Opens the settings, optionally on one page ("general", "modules", "pinned", "about").</summary>
+    public void ShowSettings(bool welcome = false, string? page = null)
     {
         if (settings == null)
         {
             settings = new SettingsWindow(this, welcome);
             settings.Closed += (_, _) => settings = null;
         }
+        if (page != null) settings.ShowPage(page);
         settings.Activate();
         settings.BringToFront();
     }
@@ -169,6 +176,7 @@ public partial class App : Application
     public void ExitApp()
     {
         exiting = true;
+        Updates.Stop();
         taskbarTimer?.Stop();
         Taskbar.Restore();
         Store.SaveNow();

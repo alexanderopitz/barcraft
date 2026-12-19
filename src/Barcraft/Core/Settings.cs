@@ -12,6 +12,8 @@ public enum ModuleZone { Left, Center, Right }
 public enum TaskbarMode { Supplement, Replace }
 /// <summary>Never: always visible. Always: shows when the mouse reaches the edge. Smart: hides only while a window covers it.</summary>
 public enum AutoHideMode { Never, Always, Smart }
+/// <summary>Windows of one app on one button: never, always, or only when the bar runs out of space.</summary>
+public enum WindowGrouping { Never, Always, WhenFull }
 
 public sealed class ModuleSetting
 {
@@ -56,6 +58,12 @@ public sealed class BarSettings
 
     public TaskbarMode TaskbarMode { get; set; } = TaskbarMode.Supplement;
     public AutoHideMode AutoHide { get; set; } = AutoHideMode.Never;
+    /// <summary>Hide the bar while a game, video or presentation fills the screen.</summary>
+    public bool HideOnFullscreen { get; set; } = true;
+    public WindowGrouping WindowGrouping { get; set; } = WindowGrouping.WhenFull;
+    public bool CheckForUpdates { get; set; } = true;
+    /// <summary>A release the user chose to skip, e.g. "2.1.0".</summary>
+    public string SkippedVersion { get; set; } = "";
 
     public BarPosition Position { get; set; } = BarPosition.Bottom;
     public BarStyle Style { get; set; } = BarStyle.Floating;
@@ -103,6 +111,7 @@ public sealed class BarSettings
     {
         Height = Math.Clamp(Height, 32, 80);
         if (string.IsNullOrWhiteSpace(Monitor)) Monitor = MonitorSetting.Primary;
+        SkippedVersion ??= "";
         Modules ??= DefaultModules();
         Pinned ??= [];
         // drop unknown or duplicate modules (separators and spaces may repeat), add new ones

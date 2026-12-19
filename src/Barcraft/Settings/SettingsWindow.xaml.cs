@@ -53,6 +53,14 @@ public sealed partial class SettingsWindow : Window
         Native.SetForegroundWindow(WindowNative.GetWindowHandle(this));
     }
 
+    /// <summary>Switches to a page by its tag ("general", "modules", "pinned", "about").</summary>
+    public void ShowPage(string tag)
+    {
+        var item = Nav.MenuItems.Concat(Nav.FooterMenuItems).OfType<NavigationViewItem>()
+            .FirstOrDefault(i => i.Tag as string == tag);
+        if (item != null) Nav.SelectedItem = item;
+    }
+
     void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         if (args.SelectedItem is not NavigationViewItem item) return;

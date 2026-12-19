@@ -24,7 +24,8 @@ public sealed partial class BarWindow : Window
     bool closed;
 
     // auto-hide
-    readonly Microsoft.UI.Dispatching.DispatcherQueueTimer hideTimer;
+    readonly Microsoft.UI.Dispatching.DispatcherQueueTimer hideTimer, fullScreenTimer;
+    bool fullScreen; // a full-screen app is in front on this bar's monitor
     Native.RECT barRect, monitorRect;
     bool shown = true;
     long leftAt; // when the mouse left the bar (Environment.TickCount64), 0 = inside
@@ -73,13 +74,17 @@ public sealed partial class BarWindow : Window
             Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOZORDER | Native.SWP_NOACTIVATE | Native.SWP_FRAMECHANGED);
         appBar.PositionChanged += () => DispatcherQueue.TryEnqueue(UpdatePosition);
         appBar.DisplayChanged += () => DispatcherQueue.TryEnqueue(app.OnDisplayChanged);
-        appBar.FullScreenChanged += fullScreen => DispatcherQueue.TryEnqueue(() => presenter.IsAlwaysOnTop = !fullScreen);
+        appBar.FullScreenChanged += _ => DispatcherQueue.TryEnqueue(CheckFullScreen);
         appBar.TaskbarCreated += () => DispatcherQueue.TryEnqueue(app.OnTaskbarCreated);
         appBar.SessionEnding += ending => app.OnSessionEnding(ending); // right away: Windows may not wait
 
         hideTimer = DispatcherQueue.CreateTimer();
         hideTimer.Interval = TimeSpan.FromMilliseconds(120);
-        hideTimer.Tick += (_, _) => AutoHideTick();
+        hideTimer.Tick += (_, _) => UpdateVisibility();
+
+        fullScreenTimer = DispatcherQueue.CreateTimer();
+        fullScreenTimer.Interval = TimeSpan.FromMilliseconds(700);
+        fullScreenTimer.Tick += (_, _) => CheckFullScreen();
 
         Root.ActualThemeChanged += (_, _) => ApplyBackdrop();
         Closed += (_, _) => Shutdown();
@@ -122,19 +127,20 @@ public sealed partial class BarWindow : Window
         BuildModules(s);
         UpdatePosition();
 
-        if (s.AutoHide == AutoHideMode.Never)
-        {
-            hideTimer.Stop();
-            SetShown(true);
-        }
+        if (s.AutoHide == AutoHideMode.Never) hideTimer.Stop();
         else hideTimer.Start();
+        fullScreenTimer.Start();
+        UpdateVisibility();
     }
 
-    // ---------- auto-hide ----------
-    void AutoHideTick()
+    // ---------- auto-hide and full screen ----------
+    /// <summary>Shows or hides the bar for full-screen apps and auto-hide.</summary>
+    void UpdateVisibility()
     {
         if (closed) return;
         BarSettings s = app.Store.Current;
+        if (fullScreen && s.HideOnFullscreen) { SetShown(false); return; }
+        if (s.AutoHide == AutoHideMode.Never) { SetShown(true); return; }
         bool want;
         if (KeepVisible()) want = true;
         else
@@ -171,17 +177,45 @@ public sealed partial class BarWindow : Window
         context.Dragging
         || (Root.XamlRoot != null && Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(Root.XamlRoot).Count > 0);
 
-    /// <summary>Smart mode: the active window overlaps the bar.</summary>
-    bool ForegroundCoversBar()
+    /// <summary>The active window and its bounds, unless it is the desktop, the shell, a tool window or Barcraft's own.</summary>
+    bool OtherForeground(out IntPtr fg, out Native.RECT r)
     {
-        IntPtr fg = Native.GetForegroundWindow();
+        r = default;
+        fg = Native.GetForegroundWindow();
         if (fg == IntPtr.Zero || fg == hwnd || Native.IsIconic(fg)) return false;
         Native.GetWindowThreadProcessId(fg, out uint pid);
         if (pid == Native.GetCurrentProcessId()) return false; // Barcraft's own windows
         if ((Native.GetWindowLongPtr(fg, Native.GWL_EXSTYLE) & Native.WS_EX_TOOLWINDOW) != 0) return false;
         if (Native.GetClassNameOf(fg) is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd") return false;
-        if (!Native.GetWindowRect(fg, out Native.RECT r)) return false;
-        return r.Left < barRect.Right && r.Right > barRect.Left && r.Top < barRect.Bottom && r.Bottom > barRect.Top;
+        return Native.GetWindowRect(fg, out r);
+    }
+
+    /// <summary>Smart mode: the active window overlaps the bar.</summary>
+    bool ForegroundCoversBar() =>
+        OtherForeground(out _, out Native.RECT r)
+        && r.Left < barRect.Right && r.Right > barRect.Left && r.Top < barRect.Bottom && r.Bottom > barRect.Top;
+
+    /// <summary>
+    /// A game, video or presentation fills this bar's monitor: the active window covers all of it
+    /// and has no title bar. (A maximized window keeps its title bar, so it never counts.)
+    /// </summary>
+    bool ForegroundIsFullScreen()
+    {
+        if (!OtherForeground(out IntPtr fg, out Native.RECT r)) return false;
+        if (r.Left > monitorRect.Left || r.Top > monitorRect.Top || r.Right < monitorRect.Right || r.Bottom < monitorRect.Bottom) return false;
+        const long caption = Native.WS_BORDER | Native.WS_DLGFRAME;
+        return (Native.GetWindowLongPtr(fg, Native.GWL_STYLE) & caption) != caption;
+    }
+
+    void CheckFullScreen()
+    {
+        if (closed) return;
+        bool now = ForegroundIsFullScreen();
+        if (now == fullScreen) return;
+        fullScreen = now;
+        // if the bar stays, at least let the full-screen app lie above it
+        presenter.IsAlwaysOnTop = !now;
+        UpdateVisibility();
     }
 
     void SetShown(bool value)
@@ -298,6 +332,11 @@ public sealed partial class BarWindow : Window
         }
         Add("Barcraft settings", "\uE713", () => app.ShowSettings());
         Add("Task Manager", "\uE9D9", Launcher.OpenTaskManager);
+        Add("Check for updates…", "\uE895", () =>
+        {
+            app.ShowSettings(page: "about");
+            _ = app.Updates.CheckAsync(manual: true);
+        });
         menu.Items.Add(new MenuFlyoutSeparator());
         Add("Exit Barcraft", "\uE7E8", app.ExitApp);
         menu.ShowAt(Root, e.GetPosition(Root));
@@ -339,6 +378,7 @@ public sealed partial class BarWindow : Window
         closed = true;
         app.Store.Changed -= ApplySettings;
         hideTimer.Stop();
+        fullScreenTimer.Stop();
         foreach (BarModule m in modules) m.Dispose();
         modules.Clear();
         appBar.Dispose();
