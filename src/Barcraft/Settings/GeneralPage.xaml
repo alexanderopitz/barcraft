@@ -16,6 +16,9 @@
                      Title="settings.json could not be read" />
 
             <TextBlock Text="Appearance" Style="{StaticResource SettingsSectionHeaderStyle}" />
+            <local:SettingsCard Header="Monitor" Description="Which screen the bar appears on. With All monitors every screen gets its own bar." Glyph="&#xE7F4;">
+                <ComboBox x:Name="MonitorBox" Style="{StaticResource SettingsComboStyle}" MinWidth="240" SelectionChanged="OnChanged" />
+            </local:SettingsCard>
             <local:SettingsCard Header="Style" Description="Docked spans the edge of the screen, Floating hovers with rounded corners." Glyph="&#xE771;">
                 <ComboBox x:Name="StyleBox" Style="{StaticResource SettingsComboStyle}" SelectionChanged="OnChanged">
                     <x:String>Docked</x:String>
@@ -56,6 +59,9 @@
             </local:SettingsCard>
             <local:SettingsCard Header="Show window titles" Description="Off shows open windows as icons only." Glyph="&#xE8C4;">
                 <ToggleSwitch x:Name="TitlesSwitch" OnContent="" OffContent="" Toggled="OnChanged" />
+            </local:SettingsCard>
+            <local:SettingsCard x:Name="OwnWindowsCard" Header="Only windows of this monitor" Description="With bars on several monitors, each bar lists only the windows on its own screen." Glyph="&#xE737;">
+                <ToggleSwitch x:Name="OwnWindowsSwitch" OnContent="" OffContent="" Toggled="OnChanged" />
             </local:SettingsCard>
             <local:SettingsCard Header="Start with Windows" Glyph="&#xE7E8;">
                 <ToggleSwitch x:Name="AutostartSwitch" OnContent="" OffContent="" Toggled="OnAutostartToggled" />

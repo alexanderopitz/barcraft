@@ -29,6 +29,11 @@ public sealed class BarSettings
 {
     public int Version { get; set; } = 1;
 
+    /// <summary>"primary", "all", or the device name of one monitor (e.g. "\\.\DISPLAY2").</summary>
+    public string Monitor { get; set; } = MonitorSetting.Primary;
+    /// <summary>With bars on several monitors, each one lists only the windows on its own monitor.</summary>
+    public bool OnlyWindowsOfThisMonitor { get; set; }
+
     public BarPosition Position { get; set; } = BarPosition.Bottom;
     public BarStyle Style { get; set; } = BarStyle.Floating;
     public BarBackdrop Backdrop { get; set; } = BarBackdrop.Acrylic;
@@ -74,6 +79,7 @@ public sealed class BarSettings
     public void Normalize()
     {
         Height = Math.Clamp(Height, 32, 80);
+        if (string.IsNullOrWhiteSpace(Monitor)) Monitor = MonitorSetting.Primary;
         Modules ??= DefaultModules();
         Pinned ??= [];
         // drop unknown or duplicate modules (separators and spaces may repeat), add new ones

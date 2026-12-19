@@ -9,6 +9,8 @@ public sealed class TrackedWindow
     public string? ProcessPath { get; init; }
     public string? AppId { get; init; }
     public bool Minimized { get; set; }
+    /// <summary>The monitor most of the window is on.</summary>
+    public IntPtr Monitor { get; set; }
 
     /// <summary>What the shell should load the icon from: the app ID if the window has one
     /// (Store apps, PWAs), otherwise the program file.</summary>
@@ -52,6 +54,7 @@ public sealed class WindowTracker : IDisposable
             Native.EVENT_SYSTEM_FOREGROUND, Native.EVENT_SYSTEM_MINIMIZESTART, Native.EVENT_SYSTEM_MINIMIZEEND,
             Native.EVENT_OBJECT_CREATE, Native.EVENT_OBJECT_DESTROY, Native.EVENT_OBJECT_SHOW, Native.EVENT_OBJECT_HIDE,
             Native.EVENT_OBJECT_NAMECHANGE, Native.EVENT_OBJECT_CLOAKED, Native.EVENT_OBJECT_UNCLOAKED,
+            Native.EVENT_SYSTEM_MOVESIZEEND, // a window was dragged, maybe to another monitor
         ];
         foreach (uint e in events)
         {
@@ -82,6 +85,7 @@ public sealed class WindowTracker : IDisposable
             {
                 w.Title = Native.GetWindowTitle(h);
                 w.Minimized = Native.IsIconic(h);
+                w.Monitor = Native.MonitorFromWindow(h, Native.MONITOR_DEFAULTTONEAREST);
             }
             else
             {
@@ -92,6 +96,7 @@ public sealed class WindowTracker : IDisposable
                     ProcessPath = Native.GetProcessPath(h),
                     AppId = Native.GetWindowAppId(h),
                     Minimized = Native.IsIconic(h),
+                    Monitor = Native.MonitorFromWindow(h, Native.MONITOR_DEFAULTTONEAREST),
                 };
             }
             list.Add(w);
@@ -104,7 +109,7 @@ public sealed class WindowTracker : IDisposable
 
         Windows = list;
         // only tell the bar when something it shows actually changed
-        string signature = Foreground + ";" + string.Join(";", list.Select(w => $"{w.Handle}|{w.Title}|{w.Minimized}"));
+        string signature = Foreground + ";" + string.Join(";", list.Select(w => $"{w.Handle}|{w.Title}|{w.Minimized}|{w.Monitor}"));
         if (signature == lastSignature) return;
         lastSignature = signature;
         Changed?.Invoke();

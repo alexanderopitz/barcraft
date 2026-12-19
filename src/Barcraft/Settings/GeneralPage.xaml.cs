@@ -29,6 +29,8 @@ public sealed partial class GeneralPage : Page
     {
         loading = true;
         BarSettings s = ctx!.App.Store.Current;
+        LoadMonitors(s.Monitor);
+        OwnWindowsSwitch.IsOn = s.OnlyWindowsOfThisMonitor;
         StyleBox.SelectedIndex = (int)s.Style;
         PositionBox.SelectedIndex = (int)s.Position;
         BackdropBox.SelectedIndex = (int)s.Backdrop;
@@ -48,6 +50,9 @@ public sealed partial class GeneralPage : Page
         if (loading || ctx == null) return;
         ctx.App.Store.Update(s =>
         {
+            if (MonitorBox.SelectedIndex >= 0 && MonitorBox.SelectedIndex < monitorValues.Count)
+                s.Monitor = monitorValues[MonitorBox.SelectedIndex];
+            s.OnlyWindowsOfThisMonitor = OwnWindowsSwitch.IsOn;
             s.Style = (BarStyle)Math.Max(0, StyleBox.SelectedIndex);
             s.Position = (BarPosition)Math.Max(0, PositionBox.SelectedIndex);
             s.Backdrop = (BarBackdrop)Math.Max(0, BackdropBox.SelectedIndex);
@@ -57,6 +62,33 @@ public sealed partial class GeneralPage : Page
             s.ClockShowSeconds = SecondsSwitch.IsOn;
             s.ClockShowDate = DateSwitch.IsOn;
         });
+    }
+
+    /// <summary>The setting value behind each entry of the monitor list.</summary>
+    readonly List<string> monitorValues = [];
+
+    void LoadMonitors(string current)
+    {
+        List<MonitorInfo> all = Monitors.All();
+        monitorValues.Clear();
+        MonitorBox.Items.Clear();
+        void Add(string label, string value)
+        {
+            MonitorBox.Items.Add(label);
+            monitorValues.Add(value);
+        }
+        Add("Main monitor", MonitorSetting.Primary);
+        Add("All monitors", MonitorSetting.All);
+        foreach (MonitorInfo m in all) Add(m.Label, m.Device);
+        // a monitor that was chosen before but is not connected now stays selectable
+        if (current != MonitorSetting.Primary && current != MonitorSetting.All
+            && !all.Any(m => string.Equals(m.Device, current, StringComparison.OrdinalIgnoreCase)))
+            Add($"{current.TrimStart('\\', '.')} (not connected, main monitor is used)", current);
+
+        int index = monitorValues.FindIndex(v => string.Equals(v, current, StringComparison.OrdinalIgnoreCase));
+        MonitorBox.SelectedIndex = index < 0 ? 0 : index;
+        // the window list option only matters with more than one monitor
+        OwnWindowsCard.Visibility = all.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     void OnHeightChanged(object sender, RangeBaseValueChangedEventArgs e)

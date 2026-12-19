@@ -24,10 +24,15 @@ public sealed partial class BarWindow : Window
     bool closed;
 
     public IntPtr Handle => hwnd;
+    /// <summary>Device name of the monitor this bar belongs to ("" = main monitor).</summary>
+    public string Device { get; }
+    /// <summary>The monitor the bar is on now.</summary>
+    public IntPtr Monitor => Native.MonitorFromWindow(hwnd, Native.MONITOR_DEFAULTTONEAREST);
 
-    public BarWindow(App app)
+    public BarWindow(App app, string device)
     {
         this.app = app;
+        Device = device;
         InitializeComponent();
         hwnd = WindowNative.GetWindowHandle(this);
         context = new BarContext { App = app, Window = this };
@@ -58,13 +63,22 @@ public sealed partial class BarWindow : Window
         backdrop = new BackdropController(this);
         appBar = new ShellAppBar(hwnd);
         appBar.PositionChanged += () => DispatcherQueue.TryEnqueue(UpdatePosition);
-        appBar.DisplayChanged += () => DispatcherQueue.TryEnqueue(() => { IconLoader.ClearCache(); ApplySettings(); });
+        appBar.DisplayChanged += () => DispatcherQueue.TryEnqueue(app.OnDisplayChanged);
         appBar.FullScreenChanged += fullScreen => DispatcherQueue.TryEnqueue(() => presenter.IsAlwaysOnTop = !fullScreen);
 
         Root.ActualThemeChanged += (_, _) => ApplyBackdrop();
         Closed += (_, _) => Shutdown();
         app.Store.Changed += ApplySettings;
 
+        ApplySettings();
+    }
+
+    /// <summary>Monitors or scaling changed: reload icons at the new size and lay out again.</summary>
+    public void RefreshForDisplay()
+    {
+        if (closed) return;
+        IconLoader.ClearCache();
+        moduleLayout = ""; // rebuild, so per-monitor window lists start fresh
         ApplySettings();
     }
 
@@ -108,7 +122,7 @@ public sealed partial class BarWindow : Window
     {
         // rebuild only when the module list changed; otherwise just refresh them
         string layout = string.Join(";", s.Modules.Where(m => m.Enabled).Select(m => m.Id + ":" + m.Zone))
-                        + "|" + s.Position + "|" + s.ShowWindowTitles + "|" + context.Scale;
+                        + "|" + s.Position + "|" + s.ShowWindowTitles + "|" + context.Scale + "|" + s.OnlyWindowsOfThisMonitor;
         if (layout == moduleLayout)
         {
             foreach (BarModule m in modules) m.Refresh();
@@ -154,17 +168,19 @@ public sealed partial class BarWindow : Window
     {
         if (closed) return;
         BarSettings s = app.Store.Current;
-        IntPtr monitor = Native.MonitorFromPoint(new Native.POINT(), Native.MONITOR_DEFAULTTOPRIMARY);
-        var info = new Native.MONITORINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<Native.MONITORINFO>() };
-        if (!Native.GetMonitorInfo(monitor, ref info)) return;
+        MonitorInfo? monitor = Monitors.Find(Device);
+        if (monitor == null) return;
 
-        double scale = Native.GetDpiForWindow(hwnd) / 96.0;
+        // the scaling of the monitor the bar goes to (the window may still be on another one)
+        double scale = Native.GetDpiForMonitor(monitor.Handle, Native.MDT_EFFECTIVE_DPI, out uint dpi, out _) == 0
+            ? dpi / 96.0
+            : Native.GetDpiForWindow(hwnd) / 96.0;
         bool top = s.Position == BarPosition.Top;
         bool floating = s.Style == BarStyle.Floating;
         int height = (int)Math.Round(s.Height * scale);
         int margin = floating ? (int)Math.Round(8 * scale) : 0;
 
-        Native.RECT area = appBar.Place(info.rcMonitor, top, height + margin, s.ReserveSpace);
+        Native.RECT area = appBar.Place(monitor.Bounds, top, height + margin, s.ReserveSpace);
         var rect = new RectInt32(
             area.Left + margin,
             top ? area.Top + margin : area.Top,
@@ -173,7 +189,9 @@ public sealed partial class BarWindow : Window
         AppWindow.MoveAndResize(rect);
         appBar.NotifyMoved();
 
-        if (Math.Abs(scale - context.Scale) > 0.001) ApplySettings(); // moved to a monitor with other scaling
+        // moved to a monitor with other scaling
+        double windowScale = Native.GetDpiForWindow(hwnd) / 96.0;
+        if (Math.Abs(windowScale - context.Scale) > 0.001) ApplySettings();
     }
 
     // ---------- context menu ----------

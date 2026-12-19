@@ -152,6 +152,12 @@ public sealed class WindowsModule : BarModule
     void Update()
     {
         var windows = Context.Windows.Windows;
+        // with bars on several monitors, each can list only the windows on its own monitor
+        if (Context.Settings.OnlyWindowsOfThisMonitor && Context.App.Bars.Count > 1)
+        {
+            IntPtr monitor = Context.Window.Monitor;
+            windows = windows.Where(w => w.Monitor == monitor).ToList();
+        }
         var alive = windows.Select(w => w.Handle).ToHashSet();
         foreach (IntPtr gone in buttons.Keys.Where(h => !alive.Contains(h)).ToList())
         {
