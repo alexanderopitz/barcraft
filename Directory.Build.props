@@ -8,7 +8,7 @@
   <PropertyGroup>
     <BarcraftBuildRoot Condition="'$(BarcraftBuildRoot)' == ''">$(BARCRAFT_BUILD_DIR)</BarcraftBuildRoot>
     <BarcraftBuildRoot Condition="'$(BarcraftBuildRoot)' == ''">$(USERPROFILE)\barcraft-build</BarcraftBuildRoot>
-    <BarcraftVersion>2.0.0</BarcraftVersion>
+    <BarcraftVersion>2.1.0</BarcraftVersion>
   </PropertyGroup>
 
   <!-- .NET projects: the SDK's artifacts layout (artifacts\bin, artifacts\obj, artifacts\publish) -->
