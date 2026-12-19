@@ -340,20 +340,23 @@ public sealed class MediaModule : BarModule
 }
 
 // ============================================================================================
-// CPU and memory
+// CPU, memory, GPU and GPU memory: a percentage with a small bar
 // ============================================================================================
+public enum PercentStat { Cpu, Memory, Gpu, GpuMemory }
+
 public sealed class StatModule : BarModule
 {
-    readonly bool memory;
+    readonly PercentStat kind;
     readonly Button button;
     readonly TextBlock value;
     readonly ProgressBar bar;
     public override FrameworkElement View => button;
 
-    public StatModule(BarContext c, bool memory) : base(c)
+    public StatModule(BarContext c, PercentStat kind) : base(c)
     {
-        this.memory = memory;
-        var caption = new TextBlock { Text = memory ? "RAM" : "CPU", Style = (Style)Application.Current.Resources["BarCaptionTextStyle"], FontSize = 11 };
+        this.kind = kind;
+        string text = kind switch { PercentStat.Memory => "RAM", PercentStat.Gpu => "GPU", PercentStat.GpuMemory => "VRAM", _ => "CPU" };
+        var caption = new TextBlock { Text = text, Style = (Style)Application.Current.Resources["BarCaptionTextStyle"], FontSize = 11 };
         value = new TextBlock { Style = (Style)Application.Current.Resources["BarValueTextStyle"], FontSize = 13, MinWidth = 34 };
         bar = new ProgressBar { Width = 34, Minimum = 0, Maximum = 100, MinHeight = 2, Height = 2 };
         var stack = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
@@ -368,16 +371,189 @@ public sealed class StatModule : BarModule
 
     void Update()
     {
-        var s = Context.App.Stats;
-        double pct = memory ? s.MemoryPercent : s.CpuPercent;
-        value.Text = $"{Math.Round(pct):0} %";
-        bar.Value = pct;
-        ToolTipService.SetToolTip(button, memory
-            ? $"Memory: {s.MemoryUsedGb:0.0} of {s.MemoryTotalGb:0.0} GB in use\nClick: Task Manager"
-            : $"Processor: {pct:0} %\nClick: Task Manager");
+        StatsSnapshot s = Context.App.Stats.Latest;
+        double pct = kind switch
+        {
+            PercentStat.Memory => s.MemoryPercent,
+            PercentStat.Gpu => s.GpuPercent,
+            PercentStat.GpuMemory => s.GpuMemoryPercent,
+            _ => s.CpuPercent,
+        };
+        value.Text = pct < 0 ? "–" : $"{Math.Round(pct):0} %";
+        bar.Value = Math.Max(0, pct);
+        string gpu = string.IsNullOrEmpty(s.GpuName) ? "" : "\n" + s.GpuName;
+        ToolTipService.SetToolTip(button, kind switch
+        {
+            PercentStat.Memory => $"Memory: {s.MemoryUsedGb:0.0} of {s.MemoryTotalGb:0.0} GB in use",
+            PercentStat.Gpu => pct < 0 ? "Graphics: not available" + gpu : $"Graphics: {pct:0} %{gpu}",
+            PercentStat.GpuMemory => s.GpuMemoryUsedGb < 0 ? "Graphics memory: not available" + gpu
+                : s.GpuMemoryTotalGb > 0 ? $"Graphics memory: {s.GpuMemoryUsedGb:0.0} of {s.GpuMemoryTotalGb:0.0} GB in use{gpu}"
+                : $"Graphics memory: {s.GpuMemoryUsedGb:0.0} GB in use{gpu}",
+            _ => $"Processor: {pct:0} %",
+        } + "\nClick: Task Manager");
     }
 
     public override void Dispose() => Context.App.Stats.Updated -= Update;
+}
+
+// ============================================================================================
+// Disk and network: two transfer rates
+// ============================================================================================
+public sealed class RateModule : BarModule
+{
+    readonly bool network;
+    readonly Button button;
+    readonly TextBlock first, second;
+    public override FrameworkElement View => button;
+
+    public RateModule(BarContext c, bool network) : base(c)
+    {
+        this.network = network;
+        var caption = new TextBlock { Text = network ? "NET" : "DISK", Style = (Style)Application.Current.Resources["BarCaptionTextStyle"], FontSize = 11 };
+        first = RateLine();
+        second = RateLine();
+        var stack = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center, MinWidth = 72 };
+        stack.Children.Add(caption);
+        stack.Children.Add(first);
+        stack.Children.Add(second);
+        button = BarButton(stack);
+        button.Click += (_, _) => Launcher.OpenTaskManager();
+        Context.App.Stats.Updated += Update;
+        Update();
+    }
+
+    static TextBlock RateLine() => new()
+    {
+        Style = (Style)Application.Current.Resources["BarValueTextStyle"],
+        FontSize = 11,
+    };
+
+    void Update()
+    {
+        StatsSnapshot s = Context.App.Stats.Latest;
+        double a = network ? s.NetReceive : s.DiskRead;
+        double b = network ? s.NetSend : s.DiskWrite;
+        first.Text = (network ? "↓ " : "R ") + Rate(a);
+        second.Text = (network ? "↑ " : "W ") + Rate(b);
+        ToolTipService.SetToolTip(button, (network
+            ? $"Network\nReceiving: {Rate(a)}\nSending: {Rate(b)}"
+            : $"Disk (all drives)\nReading: {Rate(a)}\nWriting: {Rate(b)}") + "\nClick: Task Manager");
+    }
+
+    /// <summary>Bytes per second as "0 KB/s", "1.4 MB/s", "1.20 GB/s".</summary>
+    static string Rate(double bytes) => bytes switch
+    {
+        < 0 => "–",
+        < 1024 * 1024 => $"{bytes / 1024:0} KB/s",
+        < 1024.0 * 1024 * 1024 => $"{bytes / (1024 * 1024):0.0} MB/s",
+        _ => $"{bytes / (1024.0 * 1024 * 1024):0.00} GB/s",
+    };
+
+    public override void Dispose() => Context.App.Stats.Updated -= Update;
+}
+
+// ============================================================================================
+// Battery (hidden on PCs without one)
+// ============================================================================================
+public sealed class BatteryModule : BarModule
+{
+    readonly Button button;
+    readonly FontIcon icon;
+    readonly TextBlock value;
+    public override FrameworkElement View => button;
+
+    public BatteryModule(BarContext c) : base(c)
+    {
+        icon = new FontIcon { FontSize = 16, VerticalAlignment = VerticalAlignment.Center };
+        value = new TextBlock { Style = (Style)Application.Current.Resources["BarValueTextStyle"], FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
+        var stack = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        stack.Children.Add(icon);
+        stack.Children.Add(value);
+        button = BarButton(stack);
+        button.Visibility = Visibility.Collapsed;
+        button.Click += (_, _) => Launcher.Start("ms-settings:batterysaver");
+        Context.App.Stats.Updated += Update;
+        Update();
+    }
+
+    void Update()
+    {
+        StatsSnapshot s = Context.App.Stats.Latest;
+        button.Visibility = s.HasBattery && s.BatteryPercent >= 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (button.Visibility == Visibility.Collapsed) return;
+
+        int pct = s.BatteryPercent;
+        int level = Math.Clamp((int)Math.Round(pct / 10.0), 0, 10);
+        // Segoe Fluent Icons: Battery0–9 = E850–E859, Battery10 = E83F; charging 0–9 = E85A–E862 (9 = E862), charging 10 = E83E
+        icon.Glyph = s.PluggedIn
+            ? (level == 10 ? "\uE83E" : ((char)(0xE85A + Math.Min(level, 8))).ToString())
+            : (level == 10 ? "\uE83F" : ((char)(0xE850 + level)).ToString());
+        bool low = pct <= 20 && !s.PluggedIn;
+        icon.Foreground = (Brush)Application.Current.Resources[low ? "SystemFillColorCriticalBrush" : "TextFillColorPrimaryBrush"];
+        value.Text = $"{pct} %";
+
+        string tip = $"Battery: {pct} %";
+        if (s.PluggedIn) tip += pct >= 100 ? " (plugged in, fully charged)" : " (plugged in, charging)";
+        else if (s.BatteryTimeLeft is TimeSpan left) tip += $"\nAbout {(int)left.TotalHours} h {left.Minutes:00} min left";
+        if (s.BatterySaver) tip += "\nBattery saver is on";
+        ToolTipService.SetToolTip(button, tip + "\nClick: power and battery settings");
+    }
+
+    public override void Dispose() => Context.App.Stats.Updated -= Update;
+}
+
+// ============================================================================================
+// Show desktop: a narrow strip, like at the end of the Windows taskbar
+// ============================================================================================
+public sealed class DesktopModule : BarModule
+{
+    readonly Button button;
+    public override FrameworkElement View => button;
+
+    public DesktopModule(BarContext c) : base(c)
+    {
+        var line = new Rectangle
+        {
+            Width = 1,
+            Height = 20,
+            Fill = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"],
+            HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        button = BarButton(line, "Show desktop");
+        button.Width = 14;
+        button.Padding = new Thickness(0);
+        button.HorizontalContentAlignment = HorizontalAlignment.Left;
+        button.Click += (_, _) => Launcher.ShowDesktop();
+    }
+}
+
+// ============================================================================================
+// Separator and space: layout helpers, may be used several times
+// ============================================================================================
+public sealed class SeparatorModule : BarModule
+{
+    readonly Rectangle line;
+    public override FrameworkElement View => line;
+
+    public SeparatorModule(BarContext c) : base(c)
+    {
+        line = new Rectangle
+        {
+            Width = 1,
+            Height = 22,
+            Margin = new Thickness(5, 0, 5, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Fill = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"],
+        };
+    }
+}
+
+public sealed class SpaceModule : BarModule
+{
+    readonly Border space = new() { Width = 16 };
+    public override FrameworkElement View => space;
+
+    public SpaceModule(BarContext c) : base(c) { }
 }
 
 // ============================================================================================

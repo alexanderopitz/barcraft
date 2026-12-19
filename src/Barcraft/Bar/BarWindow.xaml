@@ -17,7 +17,7 @@
 
         <!-- hairline towards the screen content (docked style) -->
         <Border x:Name="EdgeLine" Height="1" VerticalAlignment="Top"
-                Background="{ThemeResource SurfaceStrokeColorDefaultBrush}" />
+                Background="{ThemeResource BarEdgeBrush}" />
 
         <Grid x:Name="Zones" Padding="6,5" ColumnSpacing="8">
             <Grid.ColumnDefinitions>

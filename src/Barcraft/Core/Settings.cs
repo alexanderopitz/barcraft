@@ -53,7 +53,13 @@ public sealed class BarSettings
         new() { Id = ModuleIds.Media, Zone = ModuleZone.Right },
         new() { Id = ModuleIds.Cpu, Zone = ModuleZone.Right },
         new() { Id = ModuleIds.Memory, Zone = ModuleZone.Right },
+        new() { Id = ModuleIds.Gpu, Zone = ModuleZone.Right, Enabled = false },
+        new() { Id = ModuleIds.GpuMemory, Zone = ModuleZone.Right, Enabled = false },
+        new() { Id = ModuleIds.Disk, Zone = ModuleZone.Right, Enabled = false },
+        new() { Id = ModuleIds.Network, Zone = ModuleZone.Right, Enabled = false },
+        new() { Id = ModuleIds.Battery, Zone = ModuleZone.Right },
         new() { Id = ModuleIds.Clock, Zone = ModuleZone.Right },
+        new() { Id = ModuleIds.Desktop, Zone = ModuleZone.Right },
     ];
 
     public static List<PinnedApp> DefaultPinned() =>
@@ -70,11 +76,21 @@ public sealed class BarSettings
         Height = Math.Clamp(Height, 32, 80);
         Modules ??= DefaultModules();
         Pinned ??= [];
-        // drop unknown or duplicate modules, add new ones (disabled) so they show up in settings
+        // drop unknown or duplicate modules (separators and spaces may repeat), add new ones
+        // (disabled) so they show up in settings, right after the module they follow in the default order
         var seen = new HashSet<string>();
-        Modules = Modules.Where(m => ModuleIds.All.Contains(m.Id) && seen.Add(m.Id)).ToList();
-        foreach (string id in ModuleIds.All)
-            if (!seen.Contains(id)) Modules.Add(new ModuleSetting { Id = id, Enabled = false, Zone = ModuleZone.Right });
+        Modules = Modules.Where(m => m != null && ModuleIds.All.Contains(m.Id) && (seen.Add(m.Id) || ModuleIds.IsRepeatable(m.Id))).ToList();
+        for (int i = 0; i < ModuleIds.All.Length; i++)
+        {
+            string id = ModuleIds.All[i];
+            if (seen.Contains(id) || ModuleIds.IsRepeatable(id)) continue; // separators and spaces are added by hand
+            ModuleSetting? before = null;
+            for (int j = i - 1; j >= 0 && before == null; j--)
+                before = Modules.FirstOrDefault(m => m.Id == ModuleIds.All[j]);
+            var added = new ModuleSetting { Id = id, Enabled = false, Zone = before?.Zone ?? ModuleZone.Right };
+            Modules.Insert(before == null ? 0 : Modules.IndexOf(before) + 1, added);
+            seen.Add(id);
+        }
         Pinned = Pinned.Where(p => !string.IsNullOrWhiteSpace(p.Path)).ToList();
     }
 }
@@ -82,8 +98,28 @@ public sealed class BarSettings
 public static class ModuleIds
 {
     public const string Start = "start", Pinned = "pinned", Windows = "windows", Media = "media",
-        Cpu = "cpu", Memory = "memory", Clock = "clock";
-    public static readonly string[] All = [Start, Pinned, Windows, Media, Cpu, Memory, Clock];
+        Cpu = "cpu", Memory = "memory", Gpu = "gpu", GpuMemory = "gpumem", Disk = "disk", Network = "network",
+        Battery = "battery", Clock = "clock", Desktop = "desktop", Separator = "separator", Space = "space";
+    public static readonly string[] All = [Start, Pinned, Windows, Media, Cpu, Memory, Gpu, GpuMemory, Disk, Network, Battery, Clock, Desktop, Separator, Space];
+
+    /// <summary>Modules that may be on the bar more than once.</summary>
+    public static bool IsRepeatable(string id) => id is Separator or Space;
+
+    /// <summary>The measurements the enabled modules need.</summary>
+    public static StatKinds StatsNeeded(IEnumerable<ModuleSetting> modules)
+    {
+        StatKinds k = StatKinds.None;
+        foreach (ModuleSetting m in modules.Where(m => m.Enabled))
+            k |= m.Id switch
+            {
+                Gpu => StatKinds.Gpu,
+                GpuMemory => StatKinds.GpuMemory,
+                Disk => StatKinds.Disk,
+                Network => StatKinds.Network,
+                _ => StatKinds.None,
+            };
+        return k;
+    }
 
     public static string DisplayName(string id) => id switch
     {
@@ -93,7 +129,15 @@ public static class ModuleIds
         Media => "Media",
         Cpu => "CPU",
         Memory => "Memory",
+        Gpu => "GPU",
+        GpuMemory => "GPU memory (VRAM)",
+        Disk => "Disk (read / write)",
+        Network => "Network (receive / send)",
+        Battery => "Battery (only on devices with one)",
         Clock => "Clock",
+        Desktop => "Show desktop",
+        Separator => "Separator",
+        Space => "Space",
         _ => id,
     };
 
@@ -105,7 +149,15 @@ public static class ModuleIds
         Media => "\uE8D6",
         Cpu => "\uE950",
         Memory => "\uE964",
+        Gpu => "\uE7F4",
+        GpuMemory => "\uE7F4",
+        Disk => "\uEDA2",
+        Network => "\uE968",
+        Battery => "\uE859",
         Clock => "\uE823",
+        Desktop => "\uE7F8",
+        Separator => "\uE738",
+        Space => "\uE75D",
         _ => "\uE74C",
     };
 }

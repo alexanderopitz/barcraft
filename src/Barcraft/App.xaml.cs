@@ -41,6 +41,8 @@ public partial class App : Application
         else Autostart.Repair();
 
         Windows.Start();
+        Stats.Wanted = ModuleIds.StatsNeeded(Store.Current.Modules);
+        Store.Changed += () => Stats.Wanted = ModuleIds.StatsNeeded(Store.Current.Modules);
         Stats.Start();
         Media.Start();
 

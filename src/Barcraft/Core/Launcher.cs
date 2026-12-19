@@ -89,4 +89,5 @@ public static class Launcher
     public static void OpenStartMenu() => Native.PressKeys(Native.VK_LWIN);
     public static void OpenNotificationCenter() => Native.PressKeys(Native.VK_LWIN, Native.VK_N);
     public static void OpenTaskManager() => Start("taskmgr.exe");
+    public static void ShowDesktop() => Native.PressKeys(Native.VK_LWIN, Native.VK_D);
 }

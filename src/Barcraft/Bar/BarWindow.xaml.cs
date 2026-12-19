@@ -45,6 +45,12 @@ public sealed partial class BarWindow : Window
         // no taskbar button, no Alt+Tab entry
         long ex = Native.GetWindowLongPtr(hwnd, Native.GWL_EXSTYLE);
         Native.SetWindowLongPtr(hwnd, Native.GWL_EXSTYLE, (ex | Native.WS_EX_TOOLWINDOW) & ~Native.WS_EX_APPWINDOW);
+        // no window frame at all: a borderless WinUI window keeps a thin frame that Windows
+        // draws in a light color, which shows up as a white line on a dark bar
+        long style = Native.GetWindowLongPtr(hwnd, Native.GWL_STYLE);
+        Native.SetWindowLongPtr(hwnd, Native.GWL_STYLE, style & ~(Native.WS_BORDER | Native.WS_DLGFRAME | Native.WS_THICKFRAME));
+        Native.SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0,
+            Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOZORDER | Native.SWP_NOACTIVATE | Native.SWP_FRAMECHANGED);
         // no Windows 11 window border
         uint none = Native.DWMWA_COLOR_NONE;
         Native.DwmSetWindowAttribute(hwnd, Native.DWMWA_BORDER_COLOR, ref none, sizeof(uint));
@@ -91,6 +97,9 @@ public sealed partial class BarWindow : Window
     void ApplyBackdrop()
     {
         BarSettings s = app.Store.Current;
+        // whatever frame Windows still draws follows the bar's theme, never light on dark
+        int dark = Root.ActualTheme == ElementTheme.Dark ? 1 : 0;
+        Native.DwmSetWindowAttribute(hwnd, Native.DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
         bool ok = s.Backdrop != BarBackdrop.Solid && backdrop.Apply(s.Backdrop, Root.ActualTheme);
         SolidFill.Visibility = ok ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -120,8 +129,16 @@ public sealed partial class BarWindow : Window
                 ModuleIds.Pinned => new PinnedModule(context),
                 ModuleIds.Windows => new WindowsModule(context),
                 ModuleIds.Media => new MediaModule(context),
-                ModuleIds.Cpu => new StatModule(context, memory: false),
-                ModuleIds.Memory => new StatModule(context, memory: true),
+                ModuleIds.Cpu => new StatModule(context, PercentStat.Cpu),
+                ModuleIds.Memory => new StatModule(context, PercentStat.Memory),
+                ModuleIds.Gpu => new StatModule(context, PercentStat.Gpu),
+                ModuleIds.GpuMemory => new StatModule(context, PercentStat.GpuMemory),
+                ModuleIds.Disk => new RateModule(context, network: false),
+                ModuleIds.Network => new RateModule(context, network: true),
+                ModuleIds.Battery => new BatteryModule(context),
+                ModuleIds.Desktop => new DesktopModule(context),
+                ModuleIds.Separator => new SeparatorModule(context),
+                ModuleIds.Space => new SpaceModule(context),
                 ModuleIds.Clock => new ClockModule(context),
                 _ => null,
             };

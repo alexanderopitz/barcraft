@@ -43,6 +43,13 @@ public static partial class Native
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    public struct SYSTEM_POWER_STATUS
+    {
+        public byte ACLineStatus, BatteryFlag, BatteryLifePercent, SystemStatusFlag;
+        public int BatteryLifeTime, BatteryFullLifeTime;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     public struct MEMORYSTATUSEX
     {
         public uint dwLength;
@@ -111,6 +118,9 @@ public static partial class Native
     public const int DWMWA_CLOAKED = 14, DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWA_BORDER_COLOR = 34;
     public const int DWMWCP_DONOTROUND = 1, DWMWCP_ROUND = 2;
     public const uint DWMWA_COLOR_NONE = 0xFFFFFFFE;
+    public const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+    public const long WS_BORDER = 0x00800000, WS_DLGFRAME = 0x00400000, WS_THICKFRAME = 0x00040000;
+    public const uint SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10, SWP_FRAMECHANGED = 0x20;
     public const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
 
     public const uint ABM_NEW = 0, ABM_REMOVE = 1, ABM_QUERYPOS = 2, ABM_SETPOS = 3, ABM_ACTIVATE = 6, ABM_WINDOWPOSCHANGED = 9;
@@ -123,7 +133,7 @@ public static partial class Native
     public const uint WINEVENT_OUTOFCONTEXT = 0, WINEVENT_SKIPOWNPROCESS = 2;
 
     public const uint INPUT_KEYBOARD = 1, KEYEVENTF_KEYUP = 2;
-    public const ushort VK_LWIN = 0x5B, VK_N = 0x4E;
+    public const ushort VK_LWIN = 0x5B, VK_N = 0x4E, VK_D = 0x44;
 
     public const int SIIGBF_BIGGERSIZEOK = 0x1, SIIGBF_ICONONLY = 0x4;
 
@@ -177,12 +187,34 @@ public static partial class Native
     [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int value, int size);
     [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref uint value, int size);
 
+    // ---------- pdh (performance counters) ----------
+    public const int PDH_MORE_DATA = unchecked((int)0x800007D2);
+    public const uint PDH_FMT_DOUBLE = 0x200, PDH_FMT_LARGE = 0x400, PDH_FMT_NOCAP100 = 0x8000;
+    public const uint PDH_CSTATUS_NEW_DATA = 1;
+
+    [StructLayout(LayoutKind.Explicit)]
+    public struct PDH_FMT_COUNTERVALUE
+    {
+        [FieldOffset(0)] public uint CStatus;
+        [FieldOffset(8)] public double doubleValue;
+        [FieldOffset(8)] public long largeValue;
+    }
+
+    [DllImport("pdh.dll", CharSet = CharSet.Unicode, EntryPoint = "PdhOpenQueryW")] public static extern int PdhOpenQuery(string? dataSource, IntPtr userData, out IntPtr query);
+    [DllImport("pdh.dll", CharSet = CharSet.Unicode, EntryPoint = "PdhAddEnglishCounterW")] public static extern int PdhAddEnglishCounter(IntPtr query, string path, IntPtr userData, out IntPtr counter);
+    [DllImport("pdh.dll")] public static extern int PdhRemoveCounter(IntPtr counter);
+    [DllImport("pdh.dll")] public static extern int PdhCollectQueryData(IntPtr query);
+    [DllImport("pdh.dll")] public static extern int PdhGetFormattedCounterValue(IntPtr counter, uint format, out uint type, out PDH_FMT_COUNTERVALUE value);
+    [DllImport("pdh.dll", CharSet = CharSet.Unicode, EntryPoint = "PdhGetFormattedCounterArrayW")] public static extern int PdhGetFormattedCounterArray(IntPtr counter, uint format, ref uint bufferSize, out uint itemCount, IntPtr buffer);
+    [DllImport("pdh.dll")] public static extern int PdhCloseQuery(IntPtr query);
+
     // ---------- kernel32 ----------
     [DllImport("kernel32.dll")] public static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
     [DllImport("kernel32.dll")] public static extern bool CloseHandle(IntPtr h);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern bool QueryFullProcessImageName(IntPtr h, int flags, StringBuilder sb, ref int size);
     [DllImport("kernel32.dll")] public static extern bool GetSystemTimes(out FILETIME idle, out FILETIME kernel, out FILETIME user);
     [DllImport("kernel32.dll")] public static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX status);
+    [DllImport("kernel32.dll")] public static extern bool GetSystemPowerStatus(out SYSTEM_POWER_STATUS status);
     [DllImport("kernel32.dll")] public static extern uint GetCurrentProcessId();
 
     // ---------- gdi32 ----------

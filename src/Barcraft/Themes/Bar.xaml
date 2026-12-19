@@ -2,6 +2,20 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
+    <!-- Hairline between a docked bar and the screen content: light grey in light mode,
+         a dark line in dark mode (a light line looks like a white border there) -->
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Default">
+            <SolidColorBrush x:Key="BarEdgeBrush" Color="#59000000" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="BarEdgeBrush" Color="#66757575" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="HighContrast">
+            <SolidColorBrush x:Key="BarEdgeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+
     <!-- Quiet button for everything on the bar: transparent until hovered, with a short fade -->
     <Style x:Key="BarButtonStyle" TargetType="Button">
         <Setter Property="Background" Value="Transparent" />
