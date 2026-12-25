@@ -134,6 +134,15 @@ For development: `dotnet build src\Barcraft\Barcraft.csproj -p:Platform=x64` and
 | `build.ps1` | Builds the app and the installer |
 | `release.ps1` | Publishes a new version as a GitHub release |
 
+## How this was built
+
+Most of the code was written with the help of AI assistants. I defined the features and the design, tested the result and reviewed parts of the code.
+
+- **Tested by hand:** Windows 11
+- **Automated tests:** none yet
+
+Found a bug? Please open an issue with your Windows version and monitor setup.
+
 ## License
 
 Barcraft is free software: you can redistribute it and/or modify it under the terms of the [GNU General Public License v3.0](LICENSE) or (at your option) any later version. It is distributed **without any warranty**.
